@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 static class App
 {
-    public const string Version = "1.0.5";
+    public const string Version = "1.0.6";
     public const string Repo = "santhysanthy/nvidia-manager";
     public const string Nombre = "NVIDIA MANAGER";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
@@ -355,7 +355,7 @@ static class DeSerie
         Tec o = new Tec
         {
             Id = "dlss5opti", Nombre = "DLSS 5 · OptiScaler", Corto = "OS", Color = "#9BE23C", Excluye = "dlss5;reflex2",
-            Desc = "DLSS 5 con OptiScaler (versión de y4my4m) en vez de ReShade. Sirve también en juegos SIN DLSS: si el juego trae FSR 2/3 o XeSS, OptiScaler lo cambia por DLSS y le añade DLSS 5. Juegos DX12 y DX11. No usa ReShade: si el juego lo tiene, lo aparta mientras esté puesto. Se deja todo configurado; en el juego, la tecla del menú (Insert si no la cambias) abre OptiScaler.",
+            Desc = "DLSS 5 con OptiScaler (versión de y4my4m). Sirve también en juegos SIN DLSS: si el juego trae FSR 2/3 o XeSS, OptiScaler lo cambia por DLSS y le añade DLSS 5. Juegos DX12 y DX11. Se deja todo configurado; en el juego, la tecla del menú (Insert si no la cambias) abre OptiScaler.",
             Aviso = "Usa el paquete de OptiScaler con DLSS 5 que tengas en el PC (por ejemplo Optiscaler_MFG_Super_DLSS5_RTX30.rar en Descargas): NVIDIA MANAGER lo descomprime y elige solo los archivos de tu gráfica. No se descarga porque DLSS 5 no se puede repartir. Nunca en juegos online. No va a la vez que DLSS 5 con ReShade.",
         };
         string pq = "nvngx.dll_dlssnr.dll";
@@ -371,6 +371,7 @@ static class DeSerie
             o.Archivos.Add(A(f, "OptiScaler/streamline/" + f, "OptiScaler\\streamline"));
         string oi = "ini:OptiScaler.ini|", on = oi + "DlssNr|";
         o.Opciones.Add(O("SinReShade", "Sin ReShade", "bool", "", "1", ayuda: "Si el juego tiene ReShade (por ejemplo de DLSS 5 Swapper), se aparta mientras OptiScaler esté puesto y vuelve al apagarlo. Para cambiarlo, apaga y enciende DLSS 5 · OptiScaler.", grupo: "General"));
+        o.Opciones.Add(O("Api", "API del juego", "lista", "", "dx", "DirectX 12 / 11=dx;Vulkan=vk", ayuda: "Vulkan pone OptiScaler como winmm.dll. Para cambiarlo, apaga y enciende.", grupo: "General"));
         o.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de OptiScaler", "lista", oi + "Menu|ShortcutKey", "0x2D", "Insert=0x2D;Inicio=0x24;Fin=0x23;Re Pág=0x21;Av Pág=0x22;F12=0x7B;Pausa=0x13", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes de OptiScaler y DLSS 5.", grupo: "General"));
         o.Opciones.Add(O("Enabled", "DLSS 5 encendido", "bool", on + "Enabled", "1", grupo: "Efecto"));
         o.Opciones.Add(O("Captura", "Sin capturas de prueba", "fijo", on + "AutoCapture", "false"));
@@ -411,6 +412,8 @@ static class DeSerie
         m.Opciones.Add(O("Smooth", "Smooth Motion (juegos sin FG)", "bool", "drs:0xB0D384C0", "0", ayuda: "Generación de fotogramas del driver para juegos DX11/DX12/Vulkan que no tienen DLSS FG.", grupo: "Smooth Motion"));
         m.Opciones.Add(O("SmoothApis", "APIs de Smooth Motion", "fijo", "drs:0xB0CC0875", "7"));
         l.Add(m);
+        int i5 = l.FindIndex(x => x.Id == "dlss5"), io = l.FindIndex(x => x.Id == "dlss5opti");
+        if (i5 >= 0 && io > i5) { Tec ot = l[io]; l.RemoveAt(io); l.Insert(i5, ot); }
         return l;
     }
 }

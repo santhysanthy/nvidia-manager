@@ -1502,7 +1502,12 @@ class Principal : Form
             y += 58;
         }
 
-        foreach (Tec t in Catalogo.Todas) y = CajaTec(g, j, t, L, y, Wc) + 14;
+        string modo5 = Modo5(j);
+        foreach (Tec t in Catalogo.Todas)
+        {
+            if ((t.Id == "dlss5" && modo5 != "reshade") || (t.Id == "dlss5opti" && modo5 == "reshade" && Catalogo.Buscar("dlss5") != null)) continue;
+            y = CajaTec(g, j, t, L, y, Wc) + 14;
+        }
 
         if (j.TieneArchivos)
         {
@@ -1534,6 +1539,59 @@ class Principal : Form
         }
     }
 
+    // DLSS 5 tiene dos modos (OptiScaler sin ReShade, por defecto, o ReShade) en una sola tarjeta.
+    string Modo5(Juego j)
+    {
+        if (j.Activo("dlss5")) return "reshade";
+        if (j.Activo("dlss5opti")) return "opti";
+        return Datos.A("modo5." + j.Id, "opti");
+    }
+    static bool EsDlss5(Tec t) { return t.Id == "dlss5" || t.Id == "dlss5opti"; }
+
+    // Lo que tiene el juego (como DLSS Swapper): API, 64 bits y reescalados. Se mira una vez en segundo plano.
+    readonly Dictionary<string, string[]> infoJuego = new Dictionary<string, string[]>();
+    string[] InfoJuego(Juego j)
+    {
+        string[] r;
+        lock (infoJuego) if (infoJuego.TryGetValue(j.Id, out r)) return r;
+        lock (infoJuego) infoJuego[j.Id] = new string[0];
+        System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+        {
+            List<string> l = new List<string>();
+            try
+            {
+                string apis = "";
+                byte[] b = File.ReadAllBytes(j.Exe);
+                string s = System.Text.Encoding.ASCII.GetString(b).ToLowerInvariant();
+                if (s.Contains("d3d12.dll")) apis = "DirectX 12";
+                else if (s.Contains("d3d11.dll")) apis = "DirectX 11";
+                else if (s.Contains("d3d9.dll")) apis = "DirectX 9";
+                if (s.Contains("vulkan-1.dll")) apis = apis.Length > 0 ? apis + " · Vulkan" : "Vulkan";
+                if (apis.Length > 0) l.Add(apis);
+                l.Add(Instalador.EsX64(j.Exe) ? "64-bit" : "32-bit");
+                string raiz = j.Carpeta;
+                DirectoryInfo d = new DirectoryInfo(j.Carpeta);
+                for (DirectoryInfo x = d; x != null && x.Parent != null; x = x.Parent) if (x.Name.Equals("Binaries", StringComparison.OrdinalIgnoreCase)) { raiz = x.Parent.Parent != null ? x.Parent.Parent.FullName : x.Parent.FullName; break; }
+                HashSet<string> nuestros = new HashSet<string>(j.Mods.Values.SelectMany(m => m.Puestos), StringComparer.OrdinalIgnoreCase);
+                bool dlss = false, fsr = false, xess = false; int n = 0;
+                foreach (string f in Directory.EnumerateFiles(raiz, "*.dll", SearchOption.AllDirectories))
+                {
+                    if (++n > 20000) break;
+                    if (nuestros.Contains(f) || f.IndexOf("\\OptiScaler\\", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    string nm = Path.GetFileName(f).ToLowerInvariant();
+                    if (nm == "nvngx_dlss.dll" || nm == "sl.dlss.dll") dlss = true;
+                    if (nm.StartsWith("ffx_fsr") || nm.StartsWith("amd_fidelityfx") || nm.Contains("fsr2") || nm.Contains("fsr3")) fsr = true;
+                    if (nm.StartsWith("libxess")) xess = true;
+                }
+                if (dlss) l.Add("DLSS"); if (fsr) l.Add("FSR"); if (xess) l.Add("XeSS");
+                if (!dlss && !fsr && !xess) l.Add("Sin DLSS/FSR/XeSS");
+            }
+            catch { }
+            lock (infoJuego) infoJuego[j.Id] = l.ToArray();
+        });
+        return new string[0];
+    }
+
     float CajaTec(Graphics g, Juego j, Tec t, float L, float y, float Wc)
     {
         Color tc = Ui.Hex(t.Color);
@@ -1546,7 +1604,9 @@ class Principal : Form
         float descH = Ui.Alto(g, t.Desc, Ui.F9, Wc - 32);
         float avisoH = string.IsNullOrEmpty(t.Aviso) ? 0 : Ui.Alto(g, t.Aviso, Ui.F8, Wc - 32) + 8;
         bool hayOpc = compat && t.Opciones.Any(o => o.Tipo != "fijo");
-        float cabH = 70 + descH + 4 + avisoH + (tr != null ? 34 : 0) + (!compat ? 26 : 0) + 14;
+        bool d5 = EsDlss5(t) && compat && Catalogo.Buscar(t.Id == "dlss5" ? "dlss5opti" : "dlss5") != null;
+        float modoH = d5 ? 102 : 0;
+        float cabH = 70 + modoH + descH + 4 + avisoH + (tr != null ? 34 : 0) + (!compat ? 26 : 0) + 14;
         float opcH = abiertaOpc ? AltoOpciones(g, t, Wc - 32) : 0;
         float ok = A("opc." + key, abiertaOpc ? 1 : 0, 11);
         float altoOpc = A("opch." + key, opcH, 11);
@@ -1587,6 +1647,48 @@ class Principal : Form
         if (compat && tr == null) Z(new RectangleF(sw.X - 6, sw.Y - 6, sw.Width + 12, sw.Height + 12), "sw." + key, () => Activar(j, t, !on));
 
         float yy = cy + 54;
+        if (d5)
+        {
+            // Lo que tiene el juego
+            float chx = cx;
+            foreach (string inf in InfoJuego(j))
+            {
+                float iw = Ui.Ancho(g, inf, Ui.F7b) + 16;
+                bool malo = inf.StartsWith("Sin ");
+                RectangleF ir = new RectangleF(chx, yy, iw, 20);
+                Ui.Fill(g, ir, 10, Ui.Al(malo ? Ui.Amarillo : Color.White, malo ? 0.12f : 0.06f));
+                Ui.Borde(g, ir, 10, Ui.Al(malo ? Ui.Amarillo : Color.White, 0.18f), 1f);
+                Ui.Txt(g, inf, Ui.F7b, malo ? Ui.Amarillo : Ui.Al(Ui.Texto, 0.85f), ir, StringAlignment.Center);
+                chx += iw + 6;
+            }
+            yy += 28;
+            Ui.Txt(g, "MODO DE INSTALACIÓN", Ui.F7b, Ui.Al(tc, 0.9f), new RectangleF(cx, yy, 200, 16));
+            yy += 18;
+            string[] mods = { "opti", "reshade" }, nms = { "OptiScaler", "ReShade" };
+            string actual = Modo5(j);
+            RectangleF seg = new RectangleF(cx, yy, Wc - 32, 30);
+            Ui.Fill(g, seg, 15, Ui.Al(Color.Black, 0.35f));
+            float segW = (seg.Width - 4) / 2;
+            float ix = A("modo5." + key, actual == "opti" ? 0 : 1, 14);
+            Ui.Grad(g, new RectangleF(seg.X + 2 + ix * segW, seg.Y + 2, segW, seg.Height - 4), 13, Ui.Mix(tc, Color.White, 0.1f), Ui.Mix(tc, Color.Black, 0.3f), 90);
+            for (int i = 0; i < 2; i++)
+            {
+                RectangleF sr = new RectangleF(seg.X + 2 + i * segW, seg.Y, segW, seg.Height);
+                float sel = Math.Max(0, 1 - Math.Abs(ix - i));
+                float hh = H("m5." + key + i);
+                Ui.Txt(g, nms[i], Ui.F8b, Ui.Mix(Ui.Mix(Ui.Gris, Color.White, hh), Color.FromArgb(8, 16, 12), sel), sr, StringAlignment.Center);
+                string mm = mods[i];
+                Z(sr, "m5." + key + i, () =>
+                {
+                    if (mm == Modo5(j)) return;
+                    if (j.Activo("dlss5") || j.Activo("dlss5opti")) { ToastAdd("Apaga DLSS 5 antes de cambiar de modo.", Ui.Amarillo); Sonido.Error(); return; }
+                    Datos.D.Ajustes["modo5." + j.Id] = mm; Datos.Guardar();
+                });
+            }
+            yy += 34;
+            Ui.Txt(g, actual == "opti" ? "OptiScaler se engancha directo al juego. ReShade no se usa (si el juego lo tiene, se aparta)." : "Usa ReShade con el complemento RenoDX DLSS 5. Necesita que el juego tenga DLSS.", Ui.F8, Ui.Al(Ui.Gris, 1f), new RectangleF(cx, yy, Wc - 32, 16));
+            yy += 22;
+        }
         Ui.Txt(g, t.Desc, Ui.F9, Ui.Al(Ui.Texto, 0.8f), new RectangleF(cx, yy, Wc - 32, descH + 2), StringAlignment.Near, StringAlignment.Near, true);
         yy += descH + 4;
         if (avisoH > 0) { Ui.Txt(g, "⚠ " + t.Aviso, Ui.F8, Ui.Al(Ui.Amarillo, 0.85f), new RectangleF(cx, yy, Wc - 32, avisoH), StringAlignment.Near, StringAlignment.Near, true); yy += avisoH; }

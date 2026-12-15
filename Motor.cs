@@ -773,7 +773,10 @@ static class Instalador
                 if (!string.IsNullOrEmpty(a.NombresAlt))
                 {
                     // Si ese nombre ya lo usa otra cosa (por ejemplo ReShade como dxgi.dll), se usa el siguiente.
-                    List<string> cand = new[] { a.Nombre }.Concat(a.NombresAlt.Split(';')).Select(x => Path.Combine(dir, a.Destino ?? "", x.Trim())).ToList();
+                    List<string> nombres = new[] { a.Nombre }.Concat(a.NombresAlt.Split(';')).Select(x => x.Trim()).ToList();
+                    Opcion api = t.Opciones.FirstOrDefault(x => x.Clave == "Api");
+                    if (api != null && Valor(j, t, api) == "vk") { nombres.Remove("winmm.dll"); nombres.Insert(0, "winmm.dll"); }   // Vulkan no carga dxgi.dll
+                    List<string> cand = nombres.Select(x => Path.Combine(dir, a.Destino ?? "", x)).ToList();
                     string ya = cand.FirstOrDefault(x => m.Puestos.Contains(x, StringComparer.OrdinalIgnoreCase));
                     dest = ya ?? cand.FirstOrDefault(x => !File.Exists(x) || EsDe(x, "OptiScaler"));
                     if (dest == null) throw new Exception("Ya hay " + string.Join(", ", cand.Select(Path.GetFileName)) + " en la carpeta del juego (de ReShade u otro programa). Quita uno para poder usar " + t.Nombre + ".");
