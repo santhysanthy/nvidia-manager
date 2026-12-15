@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 static class App
 {
-    public const string Version = "1.0.7";
+    public const string Version = "1.0.8";
     public const string Repo = "santhysanthy/nvidia-manager";
     public const string Nombre = "NVIDIA MANAGER";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
@@ -375,6 +375,8 @@ static class DeSerie
         o.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de OptiScaler", "lista", oi + "Menu|ShortcutKey", "0x2D", "Insert=0x2D;Inicio=0x24;Fin=0x23;Re Pág=0x21;Av Pág=0x22;F12=0x7B;Pausa=0x13", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes de OptiScaler y DLSS 5.", grupo: "General"));
         o.Opciones.Add(O("Enabled", "DLSS 5 encendido", "bool", on + "Enabled", "1", grupo: "Efecto"));
         o.Opciones.Add(O("Captura", "Sin capturas de prueba", "fijo", on + "AutoCapture", "false"));
+        o.Opciones.Add(O("Log", "Registro", "fijo", oi + "Log|LogToFile", "true"));
+        o.Opciones.Add(O("LogNivel", "Registro: nivel", "fijo", oi + "Log|LogLevel", "2"));
         o.Opciones.Add(O("Fuerza", "Fuerza del efecto", "numero", on + "TransferStrength", "1", null, 0, 1.5, 0.05, 2, "0 = juego original, 1 = DLSS 5 completo.", "Efecto"));
         o.Opciones.Add(O("Color", "Fuerza del color", "numero", on + "ColourStrength", "1", null, 0, 1, 0.05, 2, "0 = colores del juego, solo cambia la luz.", "Efecto"));
         o.Opciones.Add(O("Intensidad", "Intensidad", "numero", on + "Intensity", "1", null, 0, 2, 0.05, 2, null, "Efecto"));
@@ -413,6 +415,8 @@ static class DeSerie
         f5.Opciones.Add(O("Api", "API del juego", "lista", "", "dx", "DirectX 12 / 11=dx;Vulkan=vk", ayuda: "Vulkan pone OptiScaler como winmm.dll. Para cambiarlo, apaga y enciende.", grupo: "General"));
         f5.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de OptiScaler", "lista", fi + "Menu|ShortcutKey", "0x2D", "Insert=0x2D;Inicio=0x24;Fin=0x23;Re Pág=0x21;Av Pág=0x22;F12=0x7B;Pausa=0x13", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes.", grupo: "General"));
         f5.Opciones.Add(O("Enabled", "DLSS 5 encendido", "bool", fn + "Enabled", "1", grupo: "Efecto"));
+        f5.Opciones.Add(O("Log", "Registro", "fijo", fi + "Log|LogToFile", "true"));
+        f5.Opciones.Add(O("LogNivel", "Registro: nivel", "fijo", fi + "Log|LogLevel", "2"));
         f5.Opciones.Add(O("ModoF5", "Modo", "lista", "inimulti:OptiScaler.ini", "nr",
             "Solo DLSS 5=nr;DLSS 5 + generación de fotogramas=fg",
             ayuda: "«Solo DLSS 5» gasta menos. Con generación de fotogramas usa XeSS FG en los núcleos tensor (reinicia el juego al cambiarlo).", grupo: "Efecto"));

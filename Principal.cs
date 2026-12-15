@@ -1545,7 +1545,9 @@ class Principal : Form
         if (j.Activo("dlss5")) return "reshade";
         if (j.Activo("dlss5opti")) return "opti";
         if (j.Activo("dlss5f5")) return "f5";
-        string def = InfoJuego(j).Contains("Sin DLSS/FSR/XeSS") ? "f5" : "opti";
+        // Con DLSS en el juego: OptiScaler normal. Sin DLSS: OptiScaler sin DLSS (F5). Mientras se mira, el normal.
+        string[] inf = InfoJuego(j);
+        string def = inf.Length == 0 || inf.Contains("DLSS") ? "opti" : "f5";
         return Datos.A("modo5." + j.Id, def);
     }
     static bool EsDlss5(Tec t) { return t.Id == "dlss5" || t.Id == "dlss5opti" || t.Id == "dlss5f5"; }
@@ -1576,13 +1578,24 @@ class Principal : Form
                 DirectoryInfo d = new DirectoryInfo(j.Carpeta);
                 for (DirectoryInfo x = d; x != null && x.Parent != null; x = x.Parent) if (x.Name.Equals("Binaries", StringComparison.OrdinalIgnoreCase)) { raiz = x.Parent.Parent != null ? x.Parent.Parent.FullName : x.Parent.FullName; break; }
                 HashSet<string> nuestros = new HashSet<string>(j.Mods.Values.SelectMany(m => m.Puestos), StringComparer.OrdinalIgnoreCase);
-                bool dlss = false, fsr = false, xess = false; int n = 0;
+                bool dlss = s.Contains("nvsdk_ngx"), fsr = false, xess = false; int n = 0;   // NGX dentro del .exe = DLSS de serie
+                Dictionary<string, bool> deMod = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                // Carpeta con mods de inyección (OptiScaler, ReShade, DLSS 5 Swapper…): sus DLSS no cuentan como del juego.
+                Func<string, bool> carpetaMod = dir =>
+                {
+                    bool esMod;
+                    if (deMod.TryGetValue(dir, out esMod)) return esMod;
+                    esMod = File.Exists(Path.Combine(dir, "OptiScaler.ini")) || File.Exists(Path.Combine(dir, "ReShade.ini")) || File.Exists(Path.Combine(dir, "dlss5-feed.cfg"))
+                        || Directory.GetFiles(dir, "*.vicefx-bak").Length > 0 || Directory.GetFiles(dir, "*.addon64").Length > 0;
+                    deMod[dir] = esMod;
+                    return esMod;
+                };
                 foreach (string f in Directory.EnumerateFiles(raiz, "*.dll", SearchOption.AllDirectories))
                 {
                     if (++n > 20000) break;
                     if (nuestros.Contains(f) || f.IndexOf("\\OptiScaler\\", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                     string nm = Path.GetFileName(f).ToLowerInvariant();
-                    if (nm == "nvngx_dlss.dll" || nm == "sl.dlss.dll") dlss = true;
+                    if ((nm == "nvngx_dlss.dll" || nm == "sl.dlss.dll") && !carpetaMod(Path.GetDirectoryName(f))) dlss = true;
                     if (nm.StartsWith("ffx_fsr") || nm.StartsWith("amd_fidelityfx") || nm.Contains("fsr2") || nm.Contains("fsr3")) fsr = true;
                     if (nm.StartsWith("libxess")) xess = true;
                 }

@@ -1009,7 +1009,18 @@ static class Instalador
         {
             try { if (File.Exists(f)) File.Delete(f); m.Puestos.Remove(f); }
             catch (Exception e) { errores.Add(Path.GetFileName(f) + ": " + e.Message); }
+            // Carpetas que quedaron vacías (p. ej. OptiScaler\streamline), hasta la del juego.
+            try
+            {
+                for (DirectoryInfo dd = new DirectoryInfo(Path.GetDirectoryName(f)); dd != null && dd.FullName.Length > j.Carpeta.TrimEnd('\\').Length && dd.FullName.StartsWith(j.Carpeta, StringComparison.OrdinalIgnoreCase); dd = dd.Parent)
+                {
+                    if (!dd.Exists || dd.EnumerateFileSystemInfos().Any()) break;
+                    dd.Delete();
+                }
+            }
+            catch { }
         }
+        foreach (string lg in new[] { "OptiScaler.log" }) try { string pl = Path.Combine(j.Carpeta, lg); if (File.Exists(pl) && !j.Mods.Any(kv => kv.Value != m && kv.Value.On && kv.Value.Puestos.Any(x => x.EndsWith("OptiScaler.ini", StringComparison.OrdinalIgnoreCase)))) File.Copy(pl, Path.Combine(App.Cache, "ultimo-" + j.Id + "-OptiScaler.log"), true); } catch { }
         foreach (string f in m.Copias.ToList())
         {
             try { if (File.Exists(f + Bak) && !File.Exists(f)) File.Move(f + Bak, f); m.Copias.Remove(f); }
