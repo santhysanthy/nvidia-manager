@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 static class App
 {
-    public const string Version = "1.0.0";
+    public const string Version = "1.0.1";
     public const string Repo = "santhysanthy/nvidia-manager";
     public const string Nombre = "NVIDIA MANAGER";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
@@ -98,7 +98,7 @@ public class Opcion
 //   mio:    archivo que añadió el propio usuario (Ruta), solo en su PC.
 public class Archivo
 {
-    public string Nombre, Origen = "github", Repo, Asset, Tag, Entrada, Url, Sha, Destino = "", Buscar, SteamRel, Ruta, Ayuda;
+    public string Nombre, Origen = "github", Repo, Asset, Tag, Entrada, Url, Sha, Destino = "", Buscar, SteamRel, Ruta, Ayuda, SteamApp;
     public bool Opcional, SoloSiFalta, SaltarSiSdk, ShaSoloAviso;
 }
 
@@ -304,7 +304,8 @@ static class DeSerie
         {
             Nombre = "nvngx_latewarp.dll", Origen = "local", Buscar = "nvngx_latewarp.dll", Sha = "4CD075C1602458F731480DB39C8C84965FB15C36E77C5ECC3304A6C199A893D2", ShaSoloAviso = true,
             SteamRel = @"THE FINALS\Engine\Plugins\Runtime\Nvidia\StreamlineCore\Binaries\ThirdParty\Win64\nvngx_latewarp.dll",
-            Ayuda = "Instala THE FINALS (gratis en Steam) o pon nvngx_latewarp.dll en la carpeta de archivos de Ajustes."
+            SteamApp = "2073850",
+            Ayuda = "Viene con THE FINALS (gratis en Steam): NVIDIA MANAGER lo instala con Steam y lo coge solo."
         });
         r.Archivos.Add(new Archivo { Nombre = "dxcompiler.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxcompiler.dll", SaltarSiSdk = true });
         r.Archivos.Add(new Archivo { Nombre = "dxil.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxil.dll", SaltarSiSdk = true });

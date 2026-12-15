@@ -101,6 +101,7 @@ class Principal : Form
         int dark = 1; try { DwmSetWindowAttribute(Handle, 20, ref dark, 4); int r = 2; DwmSetWindowAttribute(Handle, 33, ref r, 4); } catch { }
         if (actualizado) ToastAdd("NVIDIA MANAGER actualizado a la v" + App.Version + ". Tus juegos y ajustes siguen igual.", Ui.Verde);
         Escritorio.Asegurar();
+        Sonido.Preparar();
         ThreadPool.QueueUserWorkItem(_ =>
         {
             foreach (Juego j in Datos.D.Juegos.ToList()) CargarPortada(j, false);
@@ -853,7 +854,7 @@ class Principal : Form
         lanzando = j; lanzaDesde = new PointF(x, y); lanzado = false;
         Explosion("burst.play." + j.Id);
         an.Remove("lanz"); A("lanz", 1, 2.4f, 0);
-        Sonido.Clic();
+        Sonido.Jugar();
         Despertar();
     }
 
@@ -1214,9 +1215,44 @@ class Principal : Form
             UI(() =>
             {
                 trabajos.Remove(k);
-                if (err != null) { ToastAdd(err.Message, Ui.Rojo, 7); Sonido.Error(); }
+                FaltaArchivo fa = err as FaltaArchivo;
+                if (fa != null && t != null && !string.IsNullOrEmpty(fa.A.SteamApp)) ConseguirDeSteam(fa.A, j, t);
+                else if (err != null) { ToastAdd(err.Message, Ui.Rojo, 7); Sonido.Error(); }
                 else if (alAcabar != null) alAcabar();
                 Despertar();
+            });
+        });
+    }
+
+    // Archivos que vienen dentro de un juego gratis de Steam (p. ej. nvngx_latewarp.dll de THE FINALS):
+    // se pide a Steam que lo instale y, en cuanto el archivo aparece, la tecnología se activa sola.
+    readonly HashSet<string> esperandoSteam = new HashSet<string>();
+    void ConseguirDeSteam(Archivo a, Juego j, Tec t)
+    {
+        string juego = a.SteamRel != null ? a.SteamRel.Split('\\')[0] : "el juego";
+        Confirmar("Falta " + a.Nombre, a.Nombre + " viene dentro de " + juego + ", que es gratis en Steam. NVIDIA MANAGER le pide a Steam que lo instale y, cuando acabe, activa " + t.Nombre + " en " + j.Nombre + " solo.", "Instalar con Steam", () =>
+        {
+            try { Process.Start(new ProcessStartInfo("steam://install/" + a.SteamApp) { UseShellExecute = true }); }
+            catch { ToastAdd("No se pudo abrir Steam. Instala " + juego + " desde Steam y vuelve a activar " + t.Nombre + ".", Ui.Rojo, 8); return; }
+            string clave = j.Id + "|" + t.Id;
+            if (!esperandoSteam.Add(clave)) return;
+            ToastAdd("Steam está instalando " + juego + ". Cuando acabe, " + t.Nombre + " se activa solo.", Ui.Ac, 8);
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                DateTime hasta = DateTime.Now.AddHours(4);
+                while (DateTime.Now < hasta)
+                {
+                    Thread.Sleep(15000);
+                    string p = null;
+                    try { p = Locales.Buscar(a.Buscar ?? a.Nombre, a.SteamRel); } catch { }
+                    if (p != null)
+                    {
+                        Thread.Sleep(5000); // que Steam acabe de escribirlo
+                        UI(() => { esperandoSteam.Remove(clave); ToastAdd(a.Nombre + " encontrado. Activando " + t.Nombre + "…", Ui.Verde); Activar(j, t, true); });
+                        return;
+                    }
+                }
+                UI(() => esperandoSteam.Remove(clave));
             });
         });
     }

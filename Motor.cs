@@ -629,7 +629,7 @@ static class Instalador
                 if (src == null)
                 {
                     if (a.Opcional) continue;
-                    throw new Exception("Falta " + a.Nombre + ". " + (a.Ayuda ?? "Ponlo en la carpeta de archivos de Ajustes."));
+                    throw new FaltaArchivo(a, "Falta " + a.Nombre + ". " + (a.Ayuda ?? "Ponlo en la carpeta de archivos de Ajustes."));
                 }
                 Poner(j, m, dest, d => File.Copy(src, d, true));
             }
@@ -1072,6 +1072,40 @@ static class Portadas
 {
     public static string Ruta(Juego j) { return Path.Combine(App.Portadas, j.Id + ".jpg"); }
 
+    static System.Collections.ArrayList epicCat; static DateTime epicLeido;
+    static string EpicPortada(string nombre)
+    {
+        string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin");
+        if (!File.Exists(f)) return null;
+        lock (typeof(Portadas))
+        {
+            if (epicCat == null || File.GetLastWriteTimeUtc(f) > epicLeido)
+            {
+                string json = Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(f).Trim()));
+                System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 256 };
+                object raiz = js.DeserializeObject(json); epicCat = raiz is object[] ? new System.Collections.ArrayList((object[])raiz) : (raiz as System.Collections.ArrayList ?? new System.Collections.ArrayList());
+                epicLeido = File.GetLastWriteTimeUtc(f);
+            }
+        }
+        string nom = Norm(nombre); string mejor = null; int pun = 0;
+        foreach (object o in epicCat)
+        {
+            Dictionary<string, object> it = o as Dictionary<string, object>; if (it == null) continue;
+            object t, ki; if (!it.TryGetValue("title", out t) || !it.TryGetValue("keyImages", out ki)) continue;
+            string n = Norm(Convert.ToString(t));
+            int p = n == nom ? 100 : (n.Length > 3 && (n.StartsWith(nom) || nom.StartsWith(n))) ? 50 : 0;
+            if (p <= pun) continue;
+            System.Collections.IEnumerable imgs = ki as System.Collections.IEnumerable; if (imgs == null) continue;
+            foreach (object io in imgs)
+            {
+                Dictionary<string, object> im = io as Dictionary<string, object>; if (im == null) continue;
+                string tipo = Convert.ToString(im.ContainsKey("type") ? im["type"] : "");
+                if (tipo == "DieselGameBoxTall" || tipo == "OfferImageTall") { string u = Convert.ToString(im["url"]); if (u.StartsWith("https://")) { mejor = u; pun = p; } if (tipo == "DieselGameBoxTall") break; }
+            }
+        }
+        return mejor;
+    }
+
     public static string Buscar(Juego j)
     {
         string dst = Ruta(j);
@@ -1123,6 +1157,10 @@ static class Portadas
             urls.Add("https://cdn.cloudflare.steamstatic.com/steam/apps/" + id + "/library_600x900.jpg");
         }
         if (Bajar(urls, dst)) { if (string.IsNullOrEmpty(j.AppId)) j.AppId = id; return dst; }
+
+        // Juegos de Epic (Fortnite…): el propio launcher de Epic guarda en tu PC su catálogo con las portadas.
+        try { string eu = EpicPortada(j.Nombre); if (eu != null && Bajar(new List<string> { eu }, dst)) return dst; }
+        catch (Exception e) { App.Log("Portada (Epic) " + j.Nombre + ": " + e.Message); }
 
         // Reserva: SteamGridDB (necesita la clave gratuita de cada uno, en Ajustes).
         string clave = Datos.A("SgdbClave", "");
@@ -1441,4 +1479,11 @@ static class Actualizador
     {
         try { string v = System.Windows.Forms.Application.ExecutablePath + ".viejo"; if (File.Exists(v)) File.Delete(v); } catch { }
     }
+}
+
+// Falta un archivo que no se puede descargar (se saca de un juego o del PC del usuario).
+public class FaltaArchivo : Exception
+{
+    public readonly Archivo A;
+    public FaltaArchivo(Archivo a, string msg) : base(msg) { A = a; }
 }
