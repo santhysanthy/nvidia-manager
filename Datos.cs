@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 static class App
 {
-    public const string Version = "1.0.3";
+    public const string Version = "1.0.4";
     public const string Repo = "santhysanthy/nvidia-manager";
     public const string Nombre = "NVIDIA MANAGER";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
@@ -98,13 +98,13 @@ public class Opcion
 //   mio:    archivo que añadió el propio usuario (Ruta), solo en su PC.
 public class Archivo
 {
-    public string Nombre, Origen = "github", Repo, Asset, Tag, Entrada, Url, Sha, Destino = "", Buscar, SteamRel, Ruta, Ayuda, SteamApp;
+    public string Nombre, Origen = "github", Repo, Asset, Tag, Entrada, Url, Sha, Destino = "", Buscar, SteamRel, Ruta, Ayuda, SteamApp, EntradaNo50, NombresAlt;
     public bool Opcional, SoloSiFalta, SaltarSiSdk, ShaSoloAviso;
 }
 
 public class Tec
 {
-    public string Id, Nombre, Corto, Desc, Color = "#FF46AA", SoloExe, Aviso, Autor = "oficial", Version = "1";
+    public string Id, Nombre, Corto, Desc, Color = "#FF46AA", SoloExe, Aviso, Autor = "oficial", Version = "1", Excluye;
     public bool ReShade, Mia, Oculta;
     public List<Archivo> Archivos = new List<Archivo>();
     public List<Opcion> Opciones = new List<Opcion>();
@@ -295,7 +295,7 @@ static class DeSerie
         // ---------- Reflex 2 (Frame Warp de chasmlol) ----------
         Tec r = new Tec
         {
-            Id = "reflex2", Nombre = "Reflex 2 · Frame Warp", Corto = "R2", Color = "#46E6A0", ReShade = true, SoloExe = "Cyberpunk2077.exe",
+            Id = "reflex2", Nombre = "Reflex 2 · Frame Warp", Corto = "R2", Color = "#46E6A0", ReShade = true, Excluye = "dlss5opti", SoloExe = "Cyberpunk2077.exe",
             Desc = "Mueve la imagen con tu ratón justo antes de mostrarla: los giros se notan al instante aunque el juego vaya a pocos FPS. Complemento de ReShade de chasmlol (reflex2-framewarp-reshade). En el juego activa DLSS y DLSS Frame Generation; F10 lo enciende y apaga.",
             Aviso = "Hecho solo para Cyberpunk 2077 (modo un jugador). Nunca en juegos online ni con antitrampas: te podrían banear. Necesita nvngx_latewarp.dll de THE FINALS: si no lo tienes, NVIDIA MANAGER instala THE FINALS (gratis) con Steam y lo coge solo.",
         };
@@ -327,7 +327,7 @@ static class DeSerie
         // ---------- DLSS 5 (Neural Rendering con el complemento RenoDX) ----------
         Tec d = new Tec
         {
-            Id = "dlss5", Nombre = "DLSS 5 · Neural Rendering", Corto = "D5", Color = "#76B900", ReShade = true,
+            Id = "dlss5", Nombre = "DLSS 5 · ReShade", Corto = "D5", Color = "#76B900", ReShade = true,
             Desc = "Pasa la imagen del juego por la red neuronal de DLSS 5 (luz, piel y materiales más realistas). Usa ReShade + el complemento RenoDX DLSS 5. Funciona en juegos DX11/DX12 que ya tengan DLSS. En el juego, la tecla del menú (Inicio si no la cambias) abre ReShade: los ajustes de DLSS 5 están en la pestaña Add-ons.",
             Aviso = "Usa los archivos que ya tienes en el PC (renodx-dlss5.addon64 y nvngx_dlssnr.dll, por ejemplo en Escritorio\\Dlls5): no se descargan porque no tienen licencia para repartirse.",
         };
@@ -348,7 +348,49 @@ static class DeSerie
         d.Opciones.Add(O("NRAutoMask", "Máscara automática", "bool", nr + "NRAutoMask", "", grupo: "Interfaz"));
         d.Opciones.Add(O("NRUICorrection", "Corregir la interfaz (HUD)", "bool", nr + "NRUICorrection", "", grupo: "Interfaz"));
         d.Opciones.Add(O("NREnableUpscaling", "Reescalado con DLSS 5", "bool", nr + "NREnableUpscaling", "0", ayuda: "Experimental.", grupo: "Interfaz"));
+        d.Excluye = "dlss5opti";
         l.Add(d);
+
+        // ---------- DLSS 5 con OptiScaler (versión de y4my4m): también en juegos sin DLSS ----------
+        Tec o = new Tec
+        {
+            Id = "dlss5opti", Nombre = "DLSS 5 · OptiScaler", Corto = "OS", Color = "#9BE23C", Excluye = "dlss5;reflex2",
+            Desc = "DLSS 5 con OptiScaler (versión de y4my4m) en vez de ReShade. Sirve también en juegos SIN DLSS: si el juego trae FSR 2/3 o XeSS, OptiScaler lo cambia por DLSS y le añade DLSS 5. Juegos DX12 y DX11. Se deja todo configurado; en el juego, la tecla del menú (Insert si no la cambias) abre OptiScaler.",
+            Aviso = "Usa el paquete de OptiScaler con DLSS 5 que tengas en el PC (por ejemplo Optiscaler_MFG_Super_DLSS5_RTX30.rar en Descargas): NVIDIA MANAGER lo descomprime y elige solo los archivos de tu gráfica. No se descarga porque DLSS 5 no se puede repartir. Nunca en juegos online. No va a la vez que DLSS 5 con ReShade.",
+        };
+        string pq = "nvngx.dll_dlssnr.dll";
+        Func<string, string, string, Archivo> A = (nombre, entrada, destino) => new Archivo { Nombre = nombre, Origen = "paquete", Buscar = pq, Asset = "optiscaler", Entrada = entrada, Destino = destino, Ayuda = "Deja el paquete de OptiScaler con DLSS 5 (.rar, .zip o la carpeta) en Descargas o en el Escritorio." };
+        Archivo od = A("dxgi.dll", "OptiScaler.dll", ""); od.NombresAlt = "winmm.dll;version.dll"; o.Archivos.Add(od);
+        o.Archivos.Add(A("OptiScaler.ini", "OptiScaler.ini", ""));
+        o.Archivos.Add(A("nvngx.dll_dlssnr.dll", "nvngx.dll_dlssnr.dll", ""));
+        Archivo onr = A("nvngx_dlssnr.dll", "nvngx_dlssnr.dll", ""); onr.EntradaNo50 = "../5 - RTX 20-30-40/nvngx_dlssnr.dll"; o.Archivos.Add(onr);
+        foreach (string f in new[] { "amd_fidelityfx_framegeneration_dx12.dll", "amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_upscaler_dx12.dll", "amd_fidelityfx_vk.dll", "dlss-enabler-headless.dll", "libxell.dll", "libxess.dll", "libxess_dx11.dll", "libxess_fg.dll", "nvngx_dlss.dll", "nvngx_dlssd.dll", "nvngx_dlssg.dll" })
+            o.Archivos.Add(A(f, "OptiScaler/" + f, "OptiScaler"));
+        o.Archivos.Add(A("D3D12Core.dll", "OptiScaler/D3D12_OptiScaler/D3D12Core.dll", "OptiScaler\\D3D12_OptiScaler"));
+        foreach (string f in new[] { "sl.common.dll", "sl.deepdvc.dll", "sl.dlss.dll", "sl.dlss_d.dll", "sl.dlss_g.dll", "sl.dlss_nr.dll", "sl.interposer.dll", "sl.nis.dll", "sl.pcl.dll", "sl.reflex.dll" })
+            o.Archivos.Add(A(f, "OptiScaler/streamline/" + f, "OptiScaler\\streamline"));
+        string oi = "ini:OptiScaler.ini|", on = oi + "DlssNr|";
+        o.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de OptiScaler", "lista", oi + "Menu|ShortcutKey", "0x2D", "Insert=0x2D;Inicio=0x24;Fin=0x23;Re Pág=0x21;Av Pág=0x22;F12=0x7B;Pausa=0x13", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes de OptiScaler y DLSS 5.", grupo: "Menú"));
+        o.Opciones.Add(O("Enabled", "DLSS 5 encendido", "bool", on + "Enabled", "1", grupo: "Efecto"));
+        o.Opciones.Add(O("Captura", "Sin capturas de prueba", "fijo", on + "AutoCapture", "false"));
+        o.Opciones.Add(O("Dx12", "Reescalado en DX12", "lista", oi + "Upscalers|Dx12Upscaler", "dlss", "DLSS=dlss;FSR (2.3/3.1/4)=ffx;XeSS=xess", ayuda: "DLSS va mejor en tarjetas NVIDIA.", grupo: "Reescalado"));
+        o.Opciones.Add(O("Dx11", "Reescalado en DX11", "lista", oi + "Upscalers|Dx11Upscaler", "dlss_12", "DLSS + DLSS 5=dlss_12;DLSS (sin DLSS 5)=dlss;FSR 2.2=fsr22", ayuda: "En DX11 solo «DLSS + DLSS 5» puede usar DLSS 5.", grupo: "Reescalado"));
+        o.Opciones.Add(O("Dual", "Modo rápido (DLSS 5 antes de agrandar)", "bool", on + "DualFeature", "1", ayuda: "DLSS 5 trabaja a la resolución interna: muchísimos más FPS. En DLAA no cambia nada.", grupo: "Rendimiento"));
+        o.Opciones.Add(O("Pasadas", "Pasadas", "lista", on + "Passes", "1", "1 (normal)=1;2=2;3=3;4=4;5=5", ayuda: "Cada pasada cuesta lo mismo que la primera.", grupo: "Rendimiento"));
+        o.Opciones.Add(O("Escala", "Escala de trabajo", "lista", on + "WorkingScale", "", "Completa=;75 %=0.75;50 %=0.5", ayuda: "Más baja = más FPS y algo menos de detalle.", grupo: "Rendimiento"));
+        o.Opciones.Add(O("Fuerza", "Fuerza del efecto", "numero", on + "TransferStrength", "1", null, 0, 1.5, 0.05, 2, "0 = juego original, 1 = DLSS 5 completo.", "Efecto"));
+        o.Opciones.Add(O("Color", "Fuerza del color", "numero", on + "ColourStrength", "1", null, 0, 1, 0.05, 2, "0 = colores del juego, solo cambia la luz.", "Efecto"));
+        o.Opciones.Add(O("Intensidad", "Intensidad", "numero", on + "Intensity", "1", null, 0, 2, 0.05, 2, null, "Efecto"));
+        o.Opciones.Add(O("Preset", "Preset", "lista", on + "Preset", "", "Por defecto=;Preset 1=1;Preset 2=2;Preset 3=3", ayuda: "Se aplica al reiniciar el juego.", grupo: "Efecto"));
+        o.Opciones.Add(O("Estilo", "Estilo", "lista", on + "Style", "", "Por defecto=;Natural=0;Cinemático=1", grupo: "Efecto"));
+        o.Opciones.Add(O("Estructura", "Estructura local", "numero", on + "LocalStructure", "", null, 0, 2, 0.05, 2, null, "Detalle"));
+        o.Opciones.Add(O("Tono", "Tono local", "numero", on + "LocalTone", "", null, 0, 2, 0.05, 2, null, "Detalle"));
+        o.Opciones.Add(O("Piel", "Estructura de la piel", "numero", on + "SkinStructure", "", null, 0, 2, 0.05, 2, "Vacío = igual que la estructura local.", "Detalle"));
+        o.Opciones.Add(O("Mascara", "Máscara automática (protege la interfaz)", "bool", on + "AutoMask", "1", grupo: "Detalle"));
+        o.Opciones.Add(O("FgIn", "Generación de fotogramas: de dónde", "lista", oi + "FrameGen|FGInput", "nofg", "Ninguna=nofg;DLSS FG del juego=dlssg;FSR FG del juego=fsrfg;Del reescalado=upscaler", ayuda: "Para juegos sin generación de fotogramas usa «Del reescalado» o Multi Frame Generation / Smooth Motion.", grupo: "Generación"));
+        o.Opciones.Add(O("FgOut", "Generación de fotogramas: cuál", "lista", oi + "FrameGen|FGOutput", "nofg", "Ninguna=nofg;DLSS FG=dlssg;FSR FG=fsrfg;XeSS FG=xefg", grupo: "Generación"));
+        o.Opciones.Add(O("FgMult", "Multiplicador", "lista", oi + "DLSSG|OverrideInterpolationCount", "", "El del juego=;2x=1;3x=2;4x=3;5x=4;6x=5", ayuda: "3x y más necesitan una RTX 50.", grupo: "Generación"));
+        l.Add(o);
 
         // ---------- Multi Frame Generation (perfil del driver NVIDIA) ----------
         Tec m = new Tec

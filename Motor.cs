@@ -153,6 +153,7 @@ static class Locales
         r.Add(Path.Combine(user, "Downloads"));
         r.Add(esc);
         r.Add(App.MisArchivos);
+        r.Add(Paquetes);
         return r.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -168,6 +169,84 @@ static class Locales
         List<string> todas = new List<string>();
         foreach (string raiz in Raices()) BuscarTodas(raiz, nombre, 0, todas);
         return todas.Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(f => Nueva(f)).FirstOrDefault();
+    }
+
+    public static string Paquetes { get { string d = Path.Combine(App.Cache, "paquetes"); Directory.CreateDirectory(d); return d; } }
+    static Dictionary<string, Tuple<string, DateTime>> paqCache = new Dictionary<string, Tuple<string, DateTime>>();
+
+    // Carpeta de un paquete (la que contiene el archivo «marca»). Si solo está comprimido (.rar, .zip, .7z con
+    // «clave» en el nombre) en Descargas o el Escritorio, se descomprime una vez con el tar de Windows.
+    public static string Paquete(string marca, string clave, IEnumerable<string> requeridos, Action<string, float> prog)
+    {
+        string k = marca + "|" + clave;
+        Tuple<string, DateTime> c;
+        if (paqCache.TryGetValue(k, out c) && (DateTime.Now - c.Item2).TotalMinutes < 2 && File.Exists(Path.Combine(c.Item1, marca))) return c.Item1;
+        List<string> req = (requeridos ?? new string[0]).ToList();
+        // Solo vale una copia del paquete que traiga todos los archivos (puede haber otros paquetes parecidos).
+        Func<string> buscar = () =>
+        {
+            List<string> todas = new List<string>();
+            foreach (string raiz in Raices()) BuscarTodas(raiz, marca, 0, todas);
+            return todas.Distinct(StringComparer.OrdinalIgnoreCase).Where(f => req.All(e => File.Exists(Path.Combine(Path.GetDirectoryName(f), e.Replace('/', '\\')))))
+                .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        };
+        string p = buscar();
+        if (p == null && !string.IsNullOrEmpty(clave))
+        {
+            string tar = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "tar.exe");
+            foreach (string raiz in Raices())
+            {
+                if (raiz.Equals(Paquetes, StringComparison.OrdinalIgnoreCase)) continue;
+                string[] arch;
+                try { arch = Directory.GetFiles(raiz).Where(f => new[] { ".rar", ".zip", ".7z" }.Contains(Path.GetExtension(f).ToLowerInvariant()) && Path.GetFileName(f).IndexOf(clave, StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(File.GetLastWriteTimeUtc).ToArray(); }
+                catch { continue; }
+                foreach (string a in arch)
+                {
+                    if (!File.Exists(tar)) throw new Exception("Windows no tiene tar.exe para descomprimir " + Path.GetFileName(a) + ". Descomprímelo tú en Descargas.");
+                    string sal = Path.Combine(Paquetes, Path.GetFileNameWithoutExtension(a));
+                    Directory.CreateDirectory(sal);
+                    if (prog != null) prog("Descomprimiendo " + Path.GetFileName(a) + " (solo la primera vez)", 0.05f);
+                    ProcessStartInfo si = new ProcessStartInfo(tar, "-xf \"" + a + "\" -C \"" + sal + "\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardError = true };
+                    using (Process pr = Process.Start(si))
+                    {
+                        string err = pr.StandardError.ReadToEnd();
+                        pr.WaitForExit();
+                        if (pr.ExitCode != 0) App.Log("tar " + a + ": " + err);
+                    }
+                    p = buscar();
+                    if (p != null) break;
+                }
+                if (p != null) break;
+            }
+        }
+        if (p == null) return null;
+        string dir = Path.GetDirectoryName(p);
+        paqCache[k] = Tuple.Create(dir, DateTime.Now);
+        return dir;
+    }
+
+    static int rtx50 = -1;
+    // ¿La gráfica NVIDIA es una RTX 50? (se mira el nombre en el registro de Windows)
+    public static bool EsRtx50()
+    {
+        if (rtx50 >= 0) return rtx50 == 1;
+        rtx50 = 0;
+        try
+        {
+            using (RegistryKey cls = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                foreach (string s in cls.GetSubKeyNames())
+                    try
+                    {
+                        using (RegistryKey k = cls.OpenSubKey(s))
+                        {
+                            string n = k == null ? null : k.GetValue("DriverDesc") as string;
+                            if (n != null && System.Text.RegularExpressions.Regex.IsMatch(n, @"RTX\s*(PRO\s*)?50\d\d|RTX\s*PRO\s*\d+\s*Blackwell", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { rtx50 = 1; break; }
+                        }
+                    }
+                    catch { }
+        }
+        catch { }
+        return rtx50 == 1;
     }
 
     // Para comparar versiones de un archivo: la versión que lleva dentro y, si no tiene, la fecha.
@@ -567,12 +646,18 @@ static class Instalador
         if (!m.Puestos.Contains(destino, StringComparer.OrdinalIgnoreCase)) m.Puestos.Add(destino);
     }
 
+    static bool EsDe(string dll, string producto)
+    {
+        try { FileVersionInfo v = FileVersionInfo.GetVersionInfo(dll); return (v.ProductName ?? "").IndexOf(producto, StringComparison.OrdinalIgnoreCase) >= 0 || (v.FileDescription ?? "").IndexOf(producto, StringComparison.OrdinalIgnoreCase) >= 0 || (v.OriginalFilename ?? "").IndexOf(producto, StringComparison.OrdinalIgnoreCase) >= 0; }
+        catch { return false; }
+    }
+
     static bool OtroMioPuso(Juego j, string ruta)
     {
         return j.Mods.Values.Any(x => x.Puestos.Contains(ruta, StringComparer.OrdinalIgnoreCase));
     }
 
-    public static string Obtener(Archivo a, Action<string, float> prog)
+    public static string Obtener(Archivo a, Action<string, float> prog, Tec t = null)
     {
         switch ((a.Origen ?? "").ToLowerInvariant())
         {
@@ -608,6 +693,14 @@ static class Instalador
                     Red.Bajar(a.Url, f, a.Sha, p => prog("Descargando " + a.Nombre, p));
                 return f;
             }
+            case "paquete":
+            {
+                string raiz = Locales.Paquete(a.Buscar, a.Asset, t == null ? null : t.Archivos.Where(x => x.Origen == "paquete" && x.Buscar == a.Buscar).Select(x => x.Entrada), prog);
+                if (raiz == null) return null;
+                string ent = (!string.IsNullOrEmpty(a.EntradaNo50) && !Locales.EsRtx50()) ? a.EntradaNo50 : a.Entrada;
+                string f = Path.GetFullPath(Path.Combine(raiz, ent.Replace('/', '\\')));
+                return File.Exists(f) ? f : null;
+            }
             case "mio":
                 if (!File.Exists(a.Ruta)) throw new Exception("Ya no existe tu archivo " + a.Ruta);
                 return a.Ruta;
@@ -629,6 +722,15 @@ static class Instalador
     {
         if (!t.Compatible(j)) throw new Exception(t.Nombre + " no es compatible con este juego.");
         if (!File.Exists(j.Exe)) throw new Exception("No encuentro el juego: " + j.Exe);
+        foreach (string x in (t.Excluye ?? "").Split(';').Select(s => s.Trim()).Where(s => s.Length > 0))
+        {
+            EstadoMod om;
+            if (j.Mods.TryGetValue(x, out om) && om.On)
+            {
+                Tec ot = Catalogo.Buscar(x);
+                throw new Exception(t.Nombre + " no puede ir a la vez que " + (ot != null ? ot.Nombre : x) + ". Apaga primero " + (ot != null ? ot.Nombre : x) + ".");
+            }
+        }
         EstadoMod m = j.Mod(t.Id);
         string dir = j.Carpeta;
         try
@@ -653,9 +755,17 @@ static class Instalador
                 n++;
                 prog(a.Nombre, 0.1f + 0.75f * n / Math.Max(1, t.Archivos.Count));
                 string dest = Path.Combine(dir, a.Destino ?? "", a.Nombre);
+                if (!string.IsNullOrEmpty(a.NombresAlt))
+                {
+                    // Si ese nombre ya lo usa otra cosa (por ejemplo ReShade como dxgi.dll), se usa el siguiente.
+                    List<string> cand = new[] { a.Nombre }.Concat(a.NombresAlt.Split(';')).Select(x => Path.Combine(dir, a.Destino ?? "", x.Trim())).ToList();
+                    string ya = cand.FirstOrDefault(x => m.Puestos.Contains(x, StringComparer.OrdinalIgnoreCase));
+                    dest = ya ?? cand.FirstOrDefault(x => !File.Exists(x) || EsDe(x, "OptiScaler"));
+                    if (dest == null) throw new Exception("Ya hay " + string.Join(", ", cand.Select(Path.GetFileName)) + " en la carpeta del juego (de ReShade u otro programa). Quita uno para poder usar " + t.Nombre + ".");
+                }
                 if (a.SaltarSiSdk && Locales.SdkDxc()) continue;
                 if (a.SoloSiFalta && File.Exists(dest) && !m.Puestos.Contains(dest, StringComparer.OrdinalIgnoreCase)) continue;
-                string src = Obtener(a, prog);
+                string src = Obtener(a, prog, t);
                 if (src == null)
                 {
                     if (a.Opcional) continue;
@@ -663,7 +773,7 @@ static class Instalador
                 }
                 // El juego ya trae ese archivo (lo puso el usuario u otro programa) y es igual o más nuevo
                 // que el que tenemos: se respeta y no se cambia por una versión más vieja.
-                if (a.Origen == "local" && File.Exists(dest) && !m.Puestos.Contains(dest, StringComparer.OrdinalIgnoreCase) && !Locales.MasNueva(src, dest))
+                if ((a.Origen == "local" || a.Origen == "paquete") && File.Exists(dest) && !m.Puestos.Contains(dest, StringComparer.OrdinalIgnoreCase) && !Locales.MasNueva(src, dest))
                 {
                     prog(a.Nombre + ": se deja el que ya tiene el juego (es igual o más nuevo)", 0.1f + 0.75f * n / Math.Max(1, t.Archivos.Count));
                     App.Log("Se respeta " + dest + " (igual o más nuevo que " + src + ")");
@@ -703,6 +813,8 @@ static class Instalador
             string v = Valor(j, t, o);
             if (o.Tipo == "bool" && v.Length > 0) v = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase)) ? "1" : "0";
             string dst = o.Destino;
+            if (dst.StartsWith("ini:") && o.Tipo == "bool" && v.Length > 0) v = v == "1" ? "true" : "false";
+            if (dst.StartsWith("ini:") && o.Tipo == "numero") v = v.Replace(',', '.');
             try
             {
                 if (dst.StartsWith("drs:"))
