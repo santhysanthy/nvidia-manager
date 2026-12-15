@@ -198,7 +198,7 @@ static class Locales
             {
                 if (raiz.Equals(Paquetes, StringComparison.OrdinalIgnoreCase)) continue;
                 string[] arch;
-                try { arch = Directory.GetFiles(raiz).Where(f => new[] { ".rar", ".zip", ".7z" }.Contains(Path.GetExtension(f).ToLowerInvariant()) && Path.GetFileName(f).IndexOf(clave, StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(File.GetLastWriteTimeUtc).ToArray(); }
+                try { arch = Directory.GetFiles(raiz).Where(f => new[] { ".rar", ".zip", ".7z" }.Contains(Path.GetExtension(f).ToLowerInvariant()) && Path.GetFileName(f).IndexOf(clave, StringComparison.OrdinalIgnoreCase) >= 0 && Path.GetFileName(f).IndexOf("opti", StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(File.GetLastWriteTimeUtc).ToArray(); }
                 catch { continue; }
                 foreach (string a in arch)
                 {
@@ -223,6 +223,71 @@ static class Locales
         string dir = Path.GetDirectoryName(p);
         paqCache[k] = Tuple.Create(dir, DateTime.Now);
         return dir;
+    }
+
+    static string gpuClase;
+    // «50», «4090», «40», «30», «20» o «» según la gráfica NVIDIA (nombre del registro de Windows).
+    public static string GpuClase()
+    {
+        if (gpuClase != null) return gpuClase;
+        gpuClase = "";
+        try
+        {
+            using (RegistryKey cls = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                foreach (string s in cls.GetSubKeyNames())
+                    try
+                    {
+                        using (RegistryKey k = cls.OpenSubKey(s))
+                        {
+                            string n = k == null ? null : k.GetValue("DriverDesc") as string;
+                            System.Text.RegularExpressions.Match mm = System.Text.RegularExpressions.Regex.Match(n ?? "", @"RTX\s*(?:PRO\s*)?(\d{2})(\d{2})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            if (!mm.Success) continue;
+                            string serie = mm.Groups[1].Value;
+                            gpuClase = serie == "40" && mm.Groups[2].Value == "90" ? "4090" : serie;
+                            break;
+                        }
+                    }
+                    catch { }
+        }
+        catch { }
+        return gpuClase;
+    }
+
+    // Busca «nombre» en carpetas por gráfica (p. ej. «RTX 50», «RTX 4090», «RTX 20-30») y elige la de esta gráfica.
+    public static string PorGpu(string nombre, string mapa)
+    {
+        string clase = GpuClase();
+        string carpeta = null;
+        foreach (string p in (mapa ?? "").Split(';'))
+        {
+            int i = p.IndexOf('=');
+            if (i > 0 && p.Substring(0, i).Trim() == clase) { carpeta = p.Substring(i + 1).Trim(); break; }
+        }
+        if (carpeta == null) return null;
+        List<string> todas = new List<string>();
+        foreach (string raiz in Raices()) BuscarHondo(raiz, nombre, 0, 5, todas);
+        return todas.Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(f => Path.GetDirectoryName(f).Split('\\').Any(d => d.IndexOf(carpeta, StringComparison.OrdinalIgnoreCase) >= 0))
+            // Mejor la carpeta que se llama justo así («RTX 50») que una que solo lo lleva en el nombre de más arriba.
+            .OrderByDescending(f => Path.GetFileName(Path.GetDirectoryName(f)).Equals(carpeta, StringComparison.OrdinalIgnoreCase) ? 2 : Path.GetFileName(Path.GetDirectoryName(f)).IndexOf(carpeta, StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 0)
+            .ThenByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+    }
+
+    static void BuscarHondo(string dir, string nombre, int prof, int max, List<string> r)
+    {
+        try
+        {
+            string p = Path.Combine(dir, nombre);
+            if (File.Exists(p)) r.Add(p);
+            if (prof >= max || r.Count > 40) return;
+            foreach (string d in Directory.GetDirectories(dir))
+            {
+                string n = Path.GetFileName(d);
+                if (n.StartsWith(".") || n.Equals("node_modules", StringComparison.OrdinalIgnoreCase) || n.StartsWith("streamline-sdk", StringComparison.OrdinalIgnoreCase)) continue;
+                BuscarHondo(d, nombre, prof + 1, max, r);
+            }
+        }
+        catch { }
     }
 
     static int rtx50 = -1;
@@ -695,12 +760,14 @@ static class Instalador
             }
             case "paquete":
             {
-                string raiz = Locales.Paquete(a.Buscar, a.Asset, t == null ? null : t.Archivos.Where(x => x.Origen == "paquete" && x.Buscar == a.Buscar).Select(x => x.Entrada), prog);
+                string raiz = Locales.Paquete(a.Buscar, a.Asset, t == null ? null : t.Archivos.Where(x => x.Origen == "paquete" && x.Buscar == a.Buscar && x.Asset == a.Asset).Select(x => x.Entrada), prog);
                 if (raiz == null) return null;
                 string ent = (!string.IsNullOrEmpty(a.EntradaNo50) && !Locales.EsRtx50()) ? a.EntradaNo50 : a.Entrada;
                 string f = Path.GetFullPath(Path.Combine(raiz, ent.Replace('/', '\\')));
                 return File.Exists(f) ? f : null;
             }
+            case "gpu":
+                return Locales.PorGpu(a.Buscar, a.Asset);
             case "mio":
                 if (!File.Exists(a.Ruta)) throw new Exception("Ya no existe tu archivo " + a.Ruta);
                 return a.Ruta;
@@ -764,11 +831,25 @@ static class Instalador
                     j.ReShadeNuestro = true;
                 }
             }
-            int n = 0;
+            // «*» = copiar entera la carpeta (Destino) del paquete donde está Entrada.
+            List<Archivo> lista = new List<Archivo>();
             foreach (Archivo a in t.Archivos)
             {
+                if (a.Nombre != "*" || a.Origen != "paquete") { lista.Add(a); continue; }
+                string raiz = Locales.Paquete(a.Buscar, a.Asset, t.Archivos.Where(x => x.Origen == "paquete" && x.Buscar == a.Buscar && x.Asset == a.Asset).Select(x => x.Entrada), prog);
+                if (raiz == null) throw new FaltaArchivo(a, "Falta el paquete de " + t.Nombre + ". " + a.Ayuda);
+                string carp = Path.Combine(raiz, a.Destino);
+                foreach (string f in Directory.GetFiles(carp, "*", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(raiz.Length).TrimStart('\\');
+                    lista.Add(new Archivo { Nombre = Path.GetFileName(f), Origen = "paquete", Buscar = a.Buscar, Asset = a.Asset, Entrada = rel.Replace('\\', '/'), Destino = Path.GetDirectoryName(rel) });
+                }
+            }
+            int n = 0;
+            foreach (Archivo a in lista)
+            {
                 n++;
-                prog(a.Nombre, 0.1f + 0.75f * n / Math.Max(1, t.Archivos.Count));
+                prog(a.Nombre, 0.1f + 0.75f * n / Math.Max(1, lista.Count));
                 string dest = Path.Combine(dir, a.Destino ?? "", a.Nombre);
                 if (!string.IsNullOrEmpty(a.NombresAlt))
                 {
@@ -791,7 +872,7 @@ static class Instalador
                 }
                 // El juego ya trae ese archivo (lo puso el usuario u otro programa) y es igual o más nuevo
                 // que el que tenemos: se respeta y no se cambia por una versión más vieja.
-                if ((a.Origen == "local" || a.Origen == "paquete") && File.Exists(dest) && !m.Puestos.Contains(dest, StringComparer.OrdinalIgnoreCase) && !Locales.MasNueva(src, dest))
+                if ((a.Origen == "local" || a.Origen == "paquete" || a.Origen == "gpu") && string.IsNullOrEmpty(a.NombresAlt) && File.Exists(dest) && !m.Puestos.Contains(dest, StringComparer.OrdinalIgnoreCase) && !Locales.MasNueva(src, dest))
                 {
                     prog(a.Nombre + ": se deja el que ya tiene el juego (es igual o más nuevo)", 0.1f + 0.75f * n / Math.Max(1, t.Archivos.Count));
                     App.Log("Se respeta " + dest + " (igual o más nuevo que " + src + ")");
@@ -810,6 +891,18 @@ static class Instalador
             try { Quitar(j, t); } catch (Exception e2) { App.Log("Deshacer falló: " + e2.Message); }
             throw;
         }
+    }
+
+    // Claves que escribe cada valor de una opción «inimulti».
+    static string[] ValoresMulti(string tec, string clave, string v)
+    {
+        if (clave == "ModoF5")
+        {
+            string[] comun = { "DlssNr.NativeMotion=true", "DlssNr.NativeDepthFinder=true", "DlssNr.AutoCapture=false" };
+            if (v == "fg") return comun.Concat(new[] { "DlssNr.NativeUpscaler=true", "DlssNr.NativeInput=false", "DlssNr.FinishedPicture=false", "FrameGen.Enabled=true", "FrameGen.FGInput=upscaler", "FrameGen.FGOutput=xefg" }).ToArray();
+            return comun.Concat(new[] { "DlssNr.NativeInput=true", "DlssNr.FinishedPicture=true", "DlssNr.NativeUpscaler=false", "FrameGen.Enabled=false" }).ToArray();
+        }
+        return new string[0];
     }
 
     public static string Valor(Juego j, Tec t, Opcion o)
@@ -850,6 +943,16 @@ static class Instalador
                     if (v.Length == 0) { Ini.Quitar(file, sec, key); if (sec.StartsWith("RenoDX")) for (int k = 1; k <= 3; k++) Ini.Quitar(file, sec + "-preset" + k, key); continue; }
                     Ini.Escribir(file, sec, key, v);
                     if (sec.StartsWith("RenoDX")) for (int k = 1; k <= 3; k++) Ini.Escribir(file, sec + "-preset" + k, key, v);
+                }
+                else if (dst.StartsWith("inimulti:"))
+                {
+                    string file = Path.Combine(j.Carpeta, dst.Substring(9));
+                    string[] val = ValoresMulti(t.Id, o.Clave, v);
+                    foreach (string kv in val)
+                    {
+                        int p1 = kv.IndexOf('.'), p2 = kv.IndexOf('=');
+                        if (p1 > 0 && p2 > p1) Ini.Escribir(file, kv.Substring(0, p1), kv.Substring(p1 + 1, p2 - p1 - 1), kv.Substring(p2 + 1));
+                    }
                 }
                 else if (dst.StartsWith("txt:"))
                 {

@@ -1505,7 +1505,7 @@ class Principal : Form
         string modo5 = Modo5(j);
         foreach (Tec t in Catalogo.Todas)
         {
-            if ((t.Id == "dlss5" && modo5 != "reshade") || (t.Id == "dlss5opti" && modo5 == "reshade" && Catalogo.Buscar("dlss5") != null)) continue;
+            if (EsDlss5(t) && t.Id != TecDeModo(modo5) && Catalogo.Buscar(TecDeModo(modo5)) != null) continue;
             y = CajaTec(g, j, t, L, y, Wc) + 14;
         }
 
@@ -1544,9 +1544,12 @@ class Principal : Form
     {
         if (j.Activo("dlss5")) return "reshade";
         if (j.Activo("dlss5opti")) return "opti";
-        return Datos.A("modo5." + j.Id, "opti");
+        if (j.Activo("dlss5f5")) return "f5";
+        string def = InfoJuego(j).Contains("Sin DLSS/FSR/XeSS") ? "f5" : "opti";
+        return Datos.A("modo5." + j.Id, def);
     }
-    static bool EsDlss5(Tec t) { return t.Id == "dlss5" || t.Id == "dlss5opti"; }
+    static bool EsDlss5(Tec t) { return t.Id == "dlss5" || t.Id == "dlss5opti" || t.Id == "dlss5f5"; }
+    static string TecDeModo(string m) { return m == "reshade" ? "dlss5" : m == "f5" ? "dlss5f5" : "dlss5opti"; }
 
     // Lo que tiene el juego (como DLSS Swapper): API, 64 bits y reescalados. Se mira una vez en segundo plano.
     readonly Dictionary<string, string[]> infoJuego = new Dictionary<string, string[]>();
@@ -1604,7 +1607,7 @@ class Principal : Form
         float descH = Ui.Alto(g, t.Desc, Ui.F9, Wc - 32);
         float avisoH = string.IsNullOrEmpty(t.Aviso) ? 0 : Ui.Alto(g, t.Aviso, Ui.F8, Wc - 32) + 8;
         bool hayOpc = compat && t.Opciones.Any(o => o.Tipo != "fijo");
-        bool d5 = EsDlss5(t) && compat && Catalogo.Buscar(t.Id == "dlss5" ? "dlss5opti" : "dlss5") != null;
+        bool d5 = EsDlss5(t) && compat && Catalogo.Todas.Count(EsDlss5) > 1;
         float modoH = d5 ? 102 : 0;
         float cabH = 70 + modoH + descH + 4 + avisoH + (tr != null ? 34 : 0) + (!compat ? 26 : 0) + 14;
         float opcH = abiertaOpc ? AltoOpciones(g, t, Wc - 32) : 0;
@@ -1664,14 +1667,14 @@ class Principal : Form
             yy += 28;
             Ui.Txt(g, "MODO DE INSTALACIÓN", Ui.F7b, Ui.Al(tc, 0.9f), new RectangleF(cx, yy, 200, 16));
             yy += 18;
-            string[] mods = { "opti", "reshade" }, nms = { "OptiScaler", "ReShade" };
+            string[] mods = { "opti", "f5", "reshade" }, nms = { "OptiScaler", "OptiScaler sin DLSS", "ReShade" };
             string actual = Modo5(j);
             RectangleF seg = new RectangleF(cx, yy, Wc - 32, 30);
             Ui.Fill(g, seg, 15, Ui.Al(Color.Black, 0.35f));
-            float segW = (seg.Width - 4) / 2;
-            float ix = A("modo5." + key, actual == "opti" ? 0 : 1, 14);
+            float segW = (seg.Width - 4) / 3;
+            float ix = A("modo5." + j.Id, Array.IndexOf(mods, actual), 14);
             Ui.Grad(g, new RectangleF(seg.X + 2 + ix * segW, seg.Y + 2, segW, seg.Height - 4), 13, Ui.Mix(tc, Color.White, 0.1f), Ui.Mix(tc, Color.Black, 0.3f), 90);
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 3; i++)
             {
                 RectangleF sr = new RectangleF(seg.X + 2 + i * segW, seg.Y, segW, seg.Height);
                 float sel = Math.Max(0, 1 - Math.Abs(ix - i));
@@ -1681,12 +1684,12 @@ class Principal : Form
                 Z(sr, "m5." + key + i, () =>
                 {
                     if (mm == Modo5(j)) return;
-                    if (j.Activo("dlss5") || j.Activo("dlss5opti")) { ToastAdd("Apaga DLSS 5 antes de cambiar de modo.", Ui.Amarillo); Sonido.Error(); return; }
+                    if (j.Activo("dlss5") || j.Activo("dlss5opti") || j.Activo("dlss5f5")) { ToastAdd("Apaga DLSS 5 antes de cambiar de modo.", Ui.Amarillo); Sonido.Error(); return; }
                     Datos.D.Ajustes["modo5." + j.Id] = mm; Datos.Guardar();
                 });
             }
             yy += 34;
-            Ui.Txt(g, actual == "opti" ? "OptiScaler se engancha directo al juego. ReShade no se usa (si el juego lo tiene, se aparta)." : "Usa ReShade con el complemento RenoDX DLSS 5. Necesita que el juego tenga DLSS.", Ui.F8, Ui.Al(Ui.Gris, 1f), new RectangleF(cx, yy, Wc - 32, 16));
+            Ui.Txt(g, actual == "opti" ? "OptiScaler se engancha directo al juego. ReShade no se usa (si el juego lo tiene, se aparta)." : actual == "f5" ? "Para juegos sin DLSS, FSR ni XeSS: OptiScaler F5 saca el movimiento de la imagen. ReShade no se usa." : "Usa ReShade con el complemento RenoDX DLSS 5. Necesita que el juego tenga DLSS.", Ui.F8, Ui.Al(Ui.Gris, 1f), new RectangleF(cx, yy, Wc - 32, 16));
             yy += 22;
         }
         Ui.Txt(g, t.Desc, Ui.F9, Ui.Al(Ui.Texto, 0.8f), new RectangleF(cx, yy, Wc - 32, descH + 2), StringAlignment.Near, StringAlignment.Near, true);
