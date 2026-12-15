@@ -1,0 +1,370 @@
+// NVIDIA MANAGER - gestor de Reflex 2, DLSS 5 y Multi Frame Generation para juegos de PC.
+// Datos: juegos, tecnologías (catálogo) y ajustes. C# 5 / .NET 4 (csc).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+
+static class App
+{
+    public const string Version = "1.0.0";
+    public const string Repo = "santhysanthy/nvidia-manager";
+    public const string Nombre = "NVIDIA MANAGER";
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
+    public static readonly string Cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NvidiaManager");
+    public static string Portadas { get { return Sub(Cache, "portadas"); } }
+    public static string Descargas { get { return Sub(Cache, "descargas"); } }
+    public static string MisArchivos { get { return Sub(Dir, "mis-archivos"); } }
+
+    static string Sub(string a, string b) { string p = Path.Combine(a, b); Directory.CreateDirectory(p); return p; }
+
+    public static JavaScriptSerializer Json()
+    {
+        JavaScriptSerializer js = new JavaScriptSerializer();
+        js.MaxJsonLength = int.MaxValue;
+        return js;
+    }
+
+    static readonly object logLock = new object();
+    public static void Log(string s)
+    {
+        try
+        {
+            lock (logLock)
+            {
+                Directory.CreateDirectory(Dir);
+                string f = Path.Combine(Dir, "registro.txt");
+                if (File.Exists(f) && new FileInfo(f).Length > 2000000) File.Delete(f);
+                File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + "\r\n", Encoding.UTF8);
+            }
+        }
+        catch { }
+    }
+
+    // Guardado seguro: se escribe en .tmp y se cambia de golpe (si se va la luz no se pierde la lista).
+    public static void GuardarTexto(string ruta, string txt)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta));
+        string tmp = ruta + ".tmp";
+        File.WriteAllText(tmp, txt, new UTF8Encoding(false));
+        if (File.Exists(ruta)) File.Replace(tmp, ruta, null); else File.Move(tmp, ruta);
+    }
+
+    public static int CompararVersion(string a, string b)
+    {
+        Func<string, int[]> p = s =>
+        {
+            s = (s ?? "").Trim().TrimStart('v', 'V');
+            return s.Split('.').Select(x => { int n; int.TryParse(new string(x.TakeWhile(char.IsDigit).ToArray()), out n); return n; }).Concat(new[] { 0, 0, 0 }).Take(3).ToArray();
+        };
+        int[] x1 = p(a), x2 = p(b);
+        for (int i = 0; i < 3; i++) if (x1[i] != x2[i]) return x1[i].CompareTo(x2[i]);
+        return 0;
+    }
+}
+
+// Una opción configurable de una tecnología. Destino dice dónde se escribe:
+//   reshade:Seccion|Clave      -> ReShade.ini junto al juego
+//   ini:ruta\archivo.ini|Seccion|Clave -> otro .ini relativo a la carpeta del .exe
+//   txt:ruta\archivo.txt       -> el valor es todo el archivo
+//   drs:0x104D6667             -> perfil del driver NVIDIA (NVAPI) para ese .exe
+// Tipo: bool, lista, numero, fijo (no se ve: se escribe siempre al activar).
+public class Opcion
+{
+    public string Clave, Nombre, Tipo = "bool", Valores, Def, Destino, Ayuda, Grupo;
+    public double Min, Max = 1, Paso = 0.05;
+    public int Decimales = 2;
+
+    public List<KeyValuePair<string, string>> Lista()
+    {
+        List<KeyValuePair<string, string>> r = new List<KeyValuePair<string, string>>();
+        foreach (string p in (Valores ?? "").Split(';'))
+        {
+            string t = p.Trim(); if (t.Length == 0) continue;
+            int i = t.IndexOf('=');
+            r.Add(i < 0 ? new KeyValuePair<string, string>(t, t) : new KeyValuePair<string, string>(t.Substring(0, i).Trim(), t.Substring(i + 1).Trim()));
+        }
+        return r;
+    }
+}
+
+// Un archivo que se mete en la carpeta del juego.
+//   github: el asset de la última release (o Tag) de Repo, comprobado con el SHA-256 que da GitHub.
+//   zip:    como github, pero se saca Entrada de dentro del zip.
+//   url:    Url + Sha obligatorio (lo que sube el administrador a la release "archivos").
+//   local:  se busca en el PC (Buscar = nombres; SteamRel = ruta dentro de una biblioteca de Steam). Nunca se descarga.
+//   mio:    archivo que añadió el propio usuario (Ruta), solo en su PC.
+public class Archivo
+{
+    public string Nombre, Origen = "github", Repo, Asset, Tag, Entrada, Url, Sha, Destino = "", Buscar, SteamRel, Ruta, Ayuda;
+    public bool Opcional, SoloSiFalta, SaltarSiSdk, ShaSoloAviso;
+}
+
+public class Tec
+{
+    public string Id, Nombre, Corto, Desc, Color = "#FF46AA", SoloExe, Aviso, Autor = "oficial", Version = "1";
+    public bool ReShade, Mia, Oculta;
+    public List<Archivo> Archivos = new List<Archivo>();
+    public List<Opcion> Opciones = new List<Opcion>();
+
+    public bool Compatible(Juego j)
+    {
+        if (string.IsNullOrEmpty(SoloExe)) return true;
+        string n = Path.GetFileName(j.Exe ?? "");
+        foreach (string s in SoloExe.Split(';')) if (string.Equals(s.Trim(), n, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    public Tec Copia() { JavaScriptSerializer js = App.Json(); return js.Deserialize<Tec>(js.Serialize(this)); }
+}
+
+public class EstadoMod
+{
+    public bool On;
+    public Dictionary<string, string> Val = new Dictionary<string, string>();
+    public List<string> Puestos = new List<string>();   // archivos que pusimos (rutas completas)
+    public List<string> Copias = new List<string>();    // originales guardados (.vicefx-bak)
+    public List<string> Escritos = new List<string>();  // destinos de opciones escritos
+    public string Fecha;
+}
+
+public class Juego
+{
+    public string Id, Nombre, Exe, Origen = "manual", AppId, Portada, Añadido;
+    public bool ReShadeNuestro, ReShadeIniNuevo;
+    public Dictionary<string, EstadoMod> Mods = new Dictionary<string, EstadoMod>();
+
+    public string Carpeta { get { return Path.GetDirectoryName(Exe); } }
+    public EstadoMod Mod(string id)
+    {
+        EstadoMod m;
+        if (!Mods.TryGetValue(id, out m)) { m = new EstadoMod(); Mods[id] = m; }
+        return m;
+    }
+    public bool Activo(string id) { EstadoMod m; return Mods.TryGetValue(id, out m) && m.On; }
+    public bool AlgoActivo { get { return Mods.Values.Any(m => m.On); } }
+    public bool TieneArchivos { get { return Mods.Values.Any(m => m.On || m.Puestos.Count > 0 || m.Copias.Count > 0 || m.Escritos.Count > 0); } }
+}
+
+public class Datos
+{
+    public List<Juego> Juegos = new List<Juego>();
+    public Dictionary<string, string> Ajustes = new Dictionary<string, string>();
+
+    static string Ruta { get { return Path.Combine(App.Dir, "juegos.json"); } }
+    public static Datos D = new Datos();
+
+    public static void Cargar()
+    {
+        try
+        {
+            if (File.Exists(Ruta)) D = App.Json().Deserialize<Datos>(File.ReadAllText(Ruta, Encoding.UTF8)) ?? new Datos();
+        }
+        catch (Exception e)
+        {
+            App.Log("juegos.json roto: " + e.Message);
+            try { File.Copy(Ruta, Ruta + ".roto", true); } catch { }
+            D = new Datos();
+        }
+        if (D.Juegos == null) D.Juegos = new List<Juego>();
+        if (D.Ajustes == null) D.Ajustes = new Dictionary<string, string>();
+        foreach (Juego j in D.Juegos) if (j.Mods == null) j.Mods = new Dictionary<string, EstadoMod>();
+        // Lo que se detectó solo y no es un juego (versiones viejas añadían launchers): fuera, si no tiene mods puestos.
+        D.Juegos.RemoveAll(j => j.Origen != "manual" && !j.TieneArchivos && Detector.NoEsJuego(j.Nombre, j.Exe));
+        // Nombres raros de carpeta (fechas, códigos de descarga): se cambian por el del juego y se busca otra vez su portada.
+        bool cambiado = false;
+        foreach (Juego j in D.Juegos)
+            if (Detector.ArreglarNombre(j)) { cambiado = true; try { File.Delete(Portadas.Ruta(j)); } catch { } }
+        if (cambiado) Guardar();
+    }
+
+    static readonly object gl = new object();
+    public static void Guardar()
+    {
+        try { lock (gl) App.GuardarTexto(Ruta, App.Json().Serialize(D)); }
+        catch (Exception e) { App.Log("No se pudo guardar: " + e.Message); }
+    }
+
+    public static string A(string k, string def) { string v; return D.Ajustes.TryGetValue(k, out v) && v != null ? v : def; }
+    public static bool AB(string k, bool def) { string v = A(k, null); return v == null ? def : v == "1"; }
+    public static void Set(string k, string v) { D.Ajustes[k] = v; Guardar(); }
+}
+
+// Catálogo de tecnologías: las de serie + las del repositorio (las publica el administrador) + las mías.
+static class Catalogo
+{
+    public static List<Tec> Todas = new List<Tec>();
+    public static List<Tec> Remotas = new List<Tec>();
+    public static List<Tec> Mias = new List<Tec>();
+    public static string Sha; // sha del catalogo.json en GitHub (para actualizarlo)
+    // Apariencia que elige el administrador para todos (cada uno puede cambiarla en Ajustes).
+    public const string ColorSerie = "#2EE59D";
+    public static string ColorDef = ColorSerie, IconoUrl, IconoSha;
+
+    static string RutaMias { get { return Path.Combine(App.Dir, "mis-tecnologias.json"); } }
+    static string RutaCache { get { return Path.Combine(App.Cache, "catalogo.json"); } }
+
+    public static Tec Buscar(string id) { return Todas.FirstOrDefault(t => t.Id == id); }
+
+    public static void CargarLocal()
+    {
+        try { if (File.Exists(RutaMias)) Mias = App.Json().Deserialize<List<Tec>>(File.ReadAllText(RutaMias, Encoding.UTF8)) ?? new List<Tec>(); } catch { Mias = new List<Tec>(); }
+        foreach (Tec t in Mias) t.Mia = true;
+        try { if (File.Exists(RutaCache)) Remotas = LeerJson(File.ReadAllText(RutaCache, Encoding.UTF8)); } catch { }
+        Unir();
+    }
+
+    public static List<Tec> LeerJson(string s)
+    {
+        Dictionary<string, object> d = App.Json().Deserialize<Dictionary<string, object>>(s);
+        object v;
+        if (d != null && d.TryGetValue("color", out v) && v is string) ColorDef = (string)v;
+        if (d != null && d.TryGetValue("icono", out v) && v is string) IconoUrl = (string)v;
+        if (d != null && d.TryGetValue("iconoSha", out v) && v is string) IconoSha = (string)v;
+        if (d == null || !d.TryGetValue("tecnologias", out v)) return new List<Tec>();
+        JavaScriptSerializer js = App.Json();
+        return js.Deserialize<List<Tec>>(js.Serialize(v)) ?? new List<Tec>();
+    }
+
+    public static string EscribirJson(List<Tec> l)
+    {
+        Dictionary<string, object> d = new Dictionary<string, object>();
+        d["formato"] = 1;
+        d["actualizado"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        d["color"] = ColorDef;
+        if (!string.IsNullOrEmpty(IconoUrl)) { d["icono"] = IconoUrl; d["iconoSha"] = IconoSha; }
+        d["tecnologias"] = l;
+        return Bonito(App.Json().Serialize(d));
+    }
+
+    public static void GuardarRemotasCache(string json) { try { App.GuardarTexto(RutaCache, json); } catch { } }
+    public static void GuardarMias() { App.GuardarTexto(RutaMias, Bonito(App.Json().Serialize(Mias))); Unir(); }
+
+    // Las de serie se pueden sobrescribir desde el repositorio (mismo Id) para corregirlas sin sacar versión nueva.
+    public static void Unir()
+    {
+        List<Tec> r = new List<Tec>();
+        foreach (Tec t in DeSerie.Lista())
+        {
+            Tec rem = Remotas.FirstOrDefault(x => x.Id == t.Id);
+            r.Add(rem ?? t);
+        }
+        foreach (Tec t in Remotas) if (!r.Any(x => x.Id == t.Id) && !t.Oculta) r.Add(t);
+        foreach (Tec t in Mias) if (!r.Any(x => x.Id == t.Id)) r.Add(t);
+        r.RemoveAll(t => t.Oculta);
+        Todas = r;
+    }
+
+    // JSON con sangría para que el catálogo de GitHub se pueda leer y comparar.
+    public static string Bonito(string json)
+    {
+        StringBuilder sb = new StringBuilder(); int ind = 0; bool str = false;
+        for (int i = 0; i < json.Length; i++)
+        {
+            char c = json[i];
+            if (str) { sb.Append(c); if (c == '\\' && i + 1 < json.Length) { sb.Append(json[++i]); } else if (c == '"') str = false; continue; }
+            switch (c)
+            {
+                case '"': str = true; sb.Append(c); break;
+                case '{': case '[': sb.Append(c); ind++; sb.Append('\n').Append(' ', ind * 2); break;
+                case '}': case ']': ind--; sb.Append('\n').Append(' ', ind * 2).Append(c); break;
+                case ',': sb.Append(c).Append('\n').Append(' ', ind * 2); break;
+                case ':': sb.Append(": "); break;
+                default: sb.Append(c); break;
+            }
+        }
+        return sb.ToString();
+    }
+}
+
+// Las tres tecnologías de serie. Todo sale de sus releases oficiales de GitHub (con SHA-256) o de archivos que ya
+// tienes en el PC: nunca se reparten ReShade ni archivos de NVIDIA.
+static class DeSerie
+{
+    static Opcion O(string clave, string nombre, string tipo, string destino, string def, string valores = null, double min = 0, double max = 1, double paso = 0.05, int dec = 2, string ayuda = null, string grupo = null)
+    {
+        return new Opcion { Clave = clave, Nombre = nombre, Tipo = tipo, Destino = destino, Def = def, Valores = valores, Min = min, Max = max, Paso = paso, Decimales = dec, Ayuda = ayuda, Grupo = grupo };
+    }
+
+    public static List<Tec> Lista()
+    {
+        List<Tec> l = new List<Tec>();
+
+        // ---------- Reflex 2 (Frame Warp de chasmlol) ----------
+        Tec r = new Tec
+        {
+            Id = "reflex2", Nombre = "Reflex 2 · Frame Warp", Corto = "R2", Color = "#46E6A0", ReShade = true, SoloExe = "Cyberpunk2077.exe",
+            Desc = "Mueve la imagen con tu ratón justo antes de mostrarla: los giros se notan al instante aunque el juego vaya a pocos FPS. Complemento de ReShade de chasmlol (reflex2-framewarp-reshade). En el juego activa DLSS y DLSS Frame Generation; F10 lo enciende y apaga.",
+            Aviso = "No funciona en juegos online ni en juegos con antitrampas (te podrían banear): úsalo solo en modo un jugador. Necesita nvngx_latewarp.dll de tu copia de THE FINALS (gratis en Steam).",
+        };
+        r.Archivos.Add(new Archivo { Nombre = "FrameWarp.addon64", Origen = "github", Repo = "chasmlol/reflex2-framewarp-reshade", Asset = "FrameWarp.addon64" });
+        r.Archivos.Add(new Archivo
+        {
+            Nombre = "nvngx_latewarp.dll", Origen = "local", Buscar = "nvngx_latewarp.dll", Sha = "4CD075C1602458F731480DB39C8C84965FB15C36E77C5ECC3304A6C199A893D2", ShaSoloAviso = true,
+            SteamRel = @"THE FINALS\Engine\Plugins\Runtime\Nvidia\StreamlineCore\Binaries\ThirdParty\Win64\nvngx_latewarp.dll",
+            Ayuda = "Instala THE FINALS (gratis en Steam) o pon nvngx_latewarp.dll en la carpeta de archivos de Ajustes."
+        });
+        r.Archivos.Add(new Archivo { Nombre = "dxcompiler.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxcompiler.dll", SaltarSiSdk = true });
+        r.Archivos.Add(new Archivo { Nombre = "dxil.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxil.dll", SaltarSiSdk = true });
+        string fw = "reshade:FrameWarp|";
+        r.Opciones.Add(O("FrameGen", "Generación de fotogramas con Warp", "bool", fw + "FrameGen", "0", ayuda: "Muestra también los fotogramas generados con el warp. Deja DLSS FG encendido en el juego.", grupo: "Generación"));
+        r.Opciones.Add(O("FrameGenMult", "Multiplicador", "lista", fw + "FrameGenMult", "2", "2x=2;3x=3;4x=4", grupo: "Generación"));
+        r.Opciones.Add(O("FrameGenTiming", "Ritmo de los fotogramas", "lista", fw + "FrameGenTiming", "0", "Original=0;Espaciado=1", ayuda: "Si ves contornos o tirones al girar, prueba Espaciado.", grupo: "Generación"));
+        r.Opciones.Add(O("Ahead", "Adelantar el dibujo", "numero", "txt:framewarp-ahead.txt", "", null, 0, 1, 0.05, 2, "Predicción del giro (0,70 por defecto). Bájalo si la imagen se pasa al parar.", "Imagen"));
+        r.Opciones.Add(O("InputDelay", "Retraso de entrada (ms)", "numero", fw + "InputDelay", "0", null, 0, 30, 1, 0, "Más retraso = menos borde emborronado, giro algo más lento.", "Imagen"));
+        r.Opciones.Add(O("EdgeBlur", "Difuminar bordes", "numero", fw + "EdgeBlur", "0", null, 0, 2, 0.1, 1, "Suaviza la franja del borde al girar rápido. 0 = apagado.", "Imagen"));
+        r.Opciones.Add(O("Controller", "Mando (stick derecho)", "bool", fw + "Controller", "1", grupo: "Control"));
+        r.Opciones.Add(O("Movement", "Incluir movimiento", "bool", fw + "Movement", "0", ayuda: "Corrige también los pasos en primera persona.", grupo: "Control"));
+        r.Opciones.Add(O("ExtraFps", "Fotogramas extra (FPS)", "numero", fw + "ExtraFps", "0", null, 0, 240, 10, 0, "Reutiliza el último fotograma con la mira al día. 0 = apagado. No va con generación.", "Control"));
+        r.Opciones.Add(O("BigCounter", "Contador grande de FPS y latencia", "bool", fw + "BigCounter", "0", grupo: "Pantalla"));
+        r.Opciones.Add(O("HideCounters", "Ocultar contadores pequeños", "bool", fw + "HideCounters", "0", grupo: "Pantalla"));
+        l.Add(r);
+
+        // ---------- DLSS 5 (Neural Rendering con el complemento RenoDX) ----------
+        Tec d = new Tec
+        {
+            Id = "dlss5", Nombre = "DLSS 5 · Neural Rendering", Corto = "D5", Color = "#76B900", ReShade = true,
+            Desc = "Pasa la imagen del juego por la red neuronal de DLSS 5 (luz, piel y materiales más realistas). Usa ReShade + el complemento RenoDX DLSS 5. Funciona en juegos DX11/DX12 que ya tengan DLSS. En el juego, Inicio abre ReShade.",
+            Aviso = "Usa los archivos que ya tienes en el PC (renodx-dlss5.addon64 y nvngx_dlssnr.dll, por ejemplo en Escritorio\\Dlls5): no se descargan porque no tienen licencia para repartirse.",
+        };
+        d.Archivos.Add(new Archivo { Nombre = "renodx-dlss5.addon64", Origen = "local", Buscar = "renodx-dlss5.addon64", Ayuda = "Pon renodx-dlss5.addon64 en la carpeta de archivos de Ajustes." });
+        d.Archivos.Add(new Archivo { Nombre = "nvngx_dlssnr.dll", Origen = "local", Buscar = "nvngx_dlssnr.dll", Ayuda = "Pon nvngx_dlssnr.dll (el modelo de DLSS 5) en la carpeta de archivos de Ajustes." });
+        d.Archivos.Add(new Archivo { Nombre = "nvngx_dlss.dll", Origen = "local", Buscar = "nvngx_dlss.dll", SoloSiFalta = true, Opcional = true });
+        string nr = "reshade:RenoDX.DLSS5|";
+        d.Opciones.Add(O("NeuralUplift", "DLSS 5 encendido", "bool", nr + "NeuralUplift", "1", grupo: "Efecto"));
+        d.Opciones.Add(O("NRPreset", "Preset", "lista", nr + "NRPreset", "", "Sin tocar=;Por defecto=0;Preset 1=1;Preset 2=2;Preset 3=3", grupo: "Efecto"));
+        d.Opciones.Add(O("NRStyle", "Estilo", "lista", nr + "NRStyle", "", "Sin tocar=;Natural=0;Cinemático=1", grupo: "Efecto"));
+        d.Opciones.Add(O("NRIntensity", "Intensidad", "numero", nr + "NRIntensity", "", null, 0, 2, 0.05, 2, "Vacío = lo que diga el complemento.", "Efecto"));
+        d.Opciones.Add(O("NRLocalTone", "Tono local", "numero", nr + "NRLocalTone", "", null, 0, 2, 0.05, 2, null, "Detalle"));
+        d.Opciones.Add(O("NRLocalStructure", "Estructura local", "numero", nr + "NRLocalStructure", "", null, 0, 2, 0.05, 2, null, "Detalle"));
+        d.Opciones.Add(O("NRSkinStructure", "Estructura de la piel", "numero", nr + "NRSkinStructure", "", null, 0, 2, 0.05, 2, null, "Detalle"));
+        d.Opciones.Add(O("NRColorStrength", "Fuerza del color", "numero", nr + "NRColorStrength", "", null, 0, 2, 0.05, 2, null, "Color"));
+        d.Opciones.Add(O("NRTransferStrength", "Fuerza HDR", "numero", nr + "NRTransferStrength", "", null, 0, 2, 0.05, 2, null, "Color"));
+        d.Opciones.Add(O("NRAutoMask", "Máscara automática", "bool", nr + "NRAutoMask", "", grupo: "Interfaz"));
+        d.Opciones.Add(O("NRUICorrection", "Corregir la interfaz (HUD)", "bool", nr + "NRUICorrection", "", grupo: "Interfaz"));
+        d.Opciones.Add(O("NREnableUpscaling", "Reescalado con DLSS 5", "bool", nr + "NREnableUpscaling", "0", ayuda: "Experimental.", grupo: "Interfaz"));
+        l.Add(d);
+
+        // ---------- Multi Frame Generation (perfil del driver NVIDIA) ----------
+        Tec m = new Tec
+        {
+            Id = "mfg", Nombre = "Multi Frame Generation", Corto = "MFG", Color = "#3CB4FF",
+            Desc = "Fuerza la generación de fotogramas múltiple de DLSS 4 (hasta 6x) y la última versión de DLSS en el perfil del driver NVIDIA para este juego, como la sustitución de la app de NVIDIA. No toca los archivos del juego. Para juegos sin Frame Generation, activa Smooth Motion.",
+            Aviso = "Necesita una RTX 40/50 y un driver reciente. MFG 3x/4x es de las RTX 50; 5x/6x solo con drivers que lo admitan.",
+        };
+        m.Opciones.Add(O("FgDll", "DLSS Frame Generation: última versión", "fijo", "drs:0x10E41E03", "1"));
+        m.Opciones.Add(O("SrDll", "DLSS Super Resolution: última versión", "bool", "drs:0x10E41E01", "1", grupo: "DLSS"));
+        m.Opciones.Add(O("Modo", "Modo", "lista", "drs:0x10308298", "2", "Fijo=2;Dinámico=4", ayuda: "Dinámico sube o baja el multiplicador para llegar a tu objetivo de FPS.", grupo: "Generación"));
+        m.Opciones.Add(O("Mult", "Multiplicador fijo", "lista", "drs:0x104D6667", "3", "2x=1;3x=2;4x=3;5x=4;6x=5", grupo: "Generación"));
+        m.Opciones.Add(O("MultDin", "Máximo dinámico", "lista", "drs:0x10562D0F", "3", "Hasta 2x=1;Hasta 3x=2;Hasta 4x=3;Hasta 5x=4;Hasta 6x=5", grupo: "Generación"));
+        m.Opciones.Add(O("Objetivo", "FPS objetivo (dinámico)", "lista", "drs:0x10CF4125", "16777216", "Refresco máx.=16777216;60=60;90=90;120=120;144=144;165=165;240=240", grupo: "Generación"));
+        m.Opciones.Add(O("Preset", "Preset de DLSS", "lista", "drs:0x10E41DF3", "", "Sin tocar=;Recomendado=16777215;K (Transformer)=11;L (Transformer 2)=12;M (Transformer 2)=13", grupo: "DLSS"));
+        m.Opciones.Add(O("Calidad", "Calidad de DLSS", "lista", "drs:0x10AFB768", "", "Sin tocar=;DLAA=4;Calidad=2;Equilibrado=1;Rendimiento=0;Ultra rendimiento=5", grupo: "DLSS"));
+        m.Opciones.Add(O("Smooth", "Smooth Motion (juegos sin FG)", "bool", "drs:0xB0D384C0", "0", ayuda: "Generación de fotogramas del driver para juegos DX11/DX12/Vulkan que no tienen DLSS FG.", grupo: "Smooth Motion"));
+        m.Opciones.Add(O("SmoothApis", "APIs de Smooth Motion", "fijo", "drs:0xB0CC0875", "7"));
+        l.Add(m);
+        return l;
+    }
+}
