@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 static class App
 {
-    public const string Version = "1.0.4";
+    public const string Version = "1.0.5";
     public const string Repo = "santhysanthy/nvidia-manager";
     public const string Nombre = "NVIDIA MANAGER";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
@@ -176,7 +176,7 @@ public class Datos
         // Nombres raros de carpeta (fechas, códigos de descarga): se cambian por el del juego y se busca otra vez su portada.
         bool cambiado = false;
         foreach (Juego j in D.Juegos)
-            if (Detector.ArreglarNombre(j)) { cambiado = true; try { File.Delete(Portadas.Ruta(j)); } catch { } }
+            if (Detector.ArreglarNombre(j)) { cambiado = true; try { File.Delete(Portadas.Ruta(j)); } catch { } j.Portada = null; if (!string.Equals(j.Origen, "Steam", StringComparison.OrdinalIgnoreCase)) j.AppId = null; }
         if (cambiado) Guardar();
     }
 
@@ -355,7 +355,7 @@ static class DeSerie
         Tec o = new Tec
         {
             Id = "dlss5opti", Nombre = "DLSS 5 · OptiScaler", Corto = "OS", Color = "#9BE23C", Excluye = "dlss5;reflex2",
-            Desc = "DLSS 5 con OptiScaler (versión de y4my4m) en vez de ReShade. Sirve también en juegos SIN DLSS: si el juego trae FSR 2/3 o XeSS, OptiScaler lo cambia por DLSS y le añade DLSS 5. Juegos DX12 y DX11. Se deja todo configurado; en el juego, la tecla del menú (Insert si no la cambias) abre OptiScaler.",
+            Desc = "DLSS 5 con OptiScaler (versión de y4my4m) en vez de ReShade. Sirve también en juegos SIN DLSS: si el juego trae FSR 2/3 o XeSS, OptiScaler lo cambia por DLSS y le añade DLSS 5. Juegos DX12 y DX11. No usa ReShade: si el juego lo tiene, lo aparta mientras esté puesto. Se deja todo configurado; en el juego, la tecla del menú (Insert si no la cambias) abre OptiScaler.",
             Aviso = "Usa el paquete de OptiScaler con DLSS 5 que tengas en el PC (por ejemplo Optiscaler_MFG_Super_DLSS5_RTX30.rar en Descargas): NVIDIA MANAGER lo descomprime y elige solo los archivos de tu gráfica. No se descarga porque DLSS 5 no se puede repartir. Nunca en juegos online. No va a la vez que DLSS 5 con ReShade.",
         };
         string pq = "nvngx.dll_dlssnr.dll";
@@ -370,14 +370,10 @@ static class DeSerie
         foreach (string f in new[] { "sl.common.dll", "sl.deepdvc.dll", "sl.dlss.dll", "sl.dlss_d.dll", "sl.dlss_g.dll", "sl.dlss_nr.dll", "sl.interposer.dll", "sl.nis.dll", "sl.pcl.dll", "sl.reflex.dll" })
             o.Archivos.Add(A(f, "OptiScaler/streamline/" + f, "OptiScaler\\streamline"));
         string oi = "ini:OptiScaler.ini|", on = oi + "DlssNr|";
-        o.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de OptiScaler", "lista", oi + "Menu|ShortcutKey", "0x2D", "Insert=0x2D;Inicio=0x24;Fin=0x23;Re Pág=0x21;Av Pág=0x22;F12=0x7B;Pausa=0x13", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes de OptiScaler y DLSS 5.", grupo: "Menú"));
+        o.Opciones.Add(O("SinReShade", "Sin ReShade", "bool", "", "1", ayuda: "Si el juego tiene ReShade (por ejemplo de DLSS 5 Swapper), se aparta mientras OptiScaler esté puesto y vuelve al apagarlo. Para cambiarlo, apaga y enciende DLSS 5 · OptiScaler.", grupo: "General"));
+        o.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de OptiScaler", "lista", oi + "Menu|ShortcutKey", "0x2D", "Insert=0x2D;Inicio=0x24;Fin=0x23;Re Pág=0x21;Av Pág=0x22;F12=0x7B;Pausa=0x13", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes de OptiScaler y DLSS 5.", grupo: "General"));
         o.Opciones.Add(O("Enabled", "DLSS 5 encendido", "bool", on + "Enabled", "1", grupo: "Efecto"));
         o.Opciones.Add(O("Captura", "Sin capturas de prueba", "fijo", on + "AutoCapture", "false"));
-        o.Opciones.Add(O("Dx12", "Reescalado en DX12", "lista", oi + "Upscalers|Dx12Upscaler", "dlss", "DLSS=dlss;FSR (2.3/3.1/4)=ffx;XeSS=xess", ayuda: "DLSS va mejor en tarjetas NVIDIA.", grupo: "Reescalado"));
-        o.Opciones.Add(O("Dx11", "Reescalado en DX11", "lista", oi + "Upscalers|Dx11Upscaler", "dlss_12", "DLSS + DLSS 5=dlss_12;DLSS (sin DLSS 5)=dlss;FSR 2.2=fsr22", ayuda: "En DX11 solo «DLSS + DLSS 5» puede usar DLSS 5.", grupo: "Reescalado"));
-        o.Opciones.Add(O("Dual", "Modo rápido (DLSS 5 antes de agrandar)", "bool", on + "DualFeature", "1", ayuda: "DLSS 5 trabaja a la resolución interna: muchísimos más FPS. En DLAA no cambia nada.", grupo: "Rendimiento"));
-        o.Opciones.Add(O("Pasadas", "Pasadas", "lista", on + "Passes", "1", "1 (normal)=1;2=2;3=3;4=4;5=5", ayuda: "Cada pasada cuesta lo mismo que la primera.", grupo: "Rendimiento"));
-        o.Opciones.Add(O("Escala", "Escala de trabajo", "lista", on + "WorkingScale", "", "Completa=;75 %=0.75;50 %=0.5", ayuda: "Más baja = más FPS y algo menos de detalle.", grupo: "Rendimiento"));
         o.Opciones.Add(O("Fuerza", "Fuerza del efecto", "numero", on + "TransferStrength", "1", null, 0, 1.5, 0.05, 2, "0 = juego original, 1 = DLSS 5 completo.", "Efecto"));
         o.Opciones.Add(O("Color", "Fuerza del color", "numero", on + "ColourStrength", "1", null, 0, 1, 0.05, 2, "0 = colores del juego, solo cambia la luz.", "Efecto"));
         o.Opciones.Add(O("Intensidad", "Intensidad", "numero", on + "Intensity", "1", null, 0, 2, 0.05, 2, null, "Efecto"));
@@ -387,6 +383,11 @@ static class DeSerie
         o.Opciones.Add(O("Tono", "Tono local", "numero", on + "LocalTone", "", null, 0, 2, 0.05, 2, null, "Detalle"));
         o.Opciones.Add(O("Piel", "Estructura de la piel", "numero", on + "SkinStructure", "", null, 0, 2, 0.05, 2, "Vacío = igual que la estructura local.", "Detalle"));
         o.Opciones.Add(O("Mascara", "Máscara automática (protege la interfaz)", "bool", on + "AutoMask", "1", grupo: "Detalle"));
+        o.Opciones.Add(O("Dx12", "Reescalado en DX12", "lista", oi + "Upscalers|Dx12Upscaler", "dlss", "DLSS=dlss;FSR=ffx;XeSS=xess", ayuda: "OptiScaler cambia el reescalado del juego por este. DLSS va mejor en NVIDIA.", grupo: "Reescalado"));
+        o.Opciones.Add(O("Dx11", "Reescalado en DX11", "lista", oi + "Upscalers|Dx11Upscaler", "dlss_12", "OptiScaler + DLSS 5=dlss_12;Solo DLSS=dlss;FSR 2.2=fsr22", ayuda: "En DX11 solo «OptiScaler + DLSS 5» puede usar DLSS 5.", grupo: "Reescalado"));
+        o.Opciones.Add(O("Dual", "Modo rápido (DLSS 5 antes de agrandar)", "bool", on + "DualFeature", "1", ayuda: "DLSS 5 trabaja a la resolución interna: muchísimos más FPS. En DLAA no cambia nada.", grupo: "Rendimiento"));
+        o.Opciones.Add(O("Pasadas", "Pasadas", "lista", on + "Passes", "1", "1 (normal)=1;2=2;3=3;4=4;5=5", ayuda: "Cada pasada cuesta lo mismo que la primera.", grupo: "Rendimiento"));
+        o.Opciones.Add(O("Escala", "Escala de trabajo", "lista", on + "WorkingScale", "", "Completa=;75 %=0.75;50 %=0.5", ayuda: "Más baja = más FPS y algo menos de detalle.", grupo: "Rendimiento"));
         o.Opciones.Add(O("FgIn", "Generación de fotogramas: de dónde", "lista", oi + "FrameGen|FGInput", "nofg", "Ninguna=nofg;DLSS FG del juego=dlssg;FSR FG del juego=fsrfg;Del reescalado=upscaler", ayuda: "Para juegos sin generación de fotogramas usa «Del reescalado» o Multi Frame Generation / Smooth Motion.", grupo: "Generación"));
         o.Opciones.Add(O("FgOut", "Generación de fotogramas: cuál", "lista", oi + "FrameGen|FGOutput", "nofg", "Ninguna=nofg;DLSS FG=dlssg;FSR FG=fsrfg;XeSS FG=xefg", grupo: "Generación"));
         o.Opciones.Add(O("FgMult", "Multiplicador", "lista", oi + "DLSSG|OverrideInterpolationCount", "", "El del juego=;2x=1;3x=2;4x=3;5x=4;6x=5", ayuda: "3x y más necesitan una RTX 50.", grupo: "Generación"));

@@ -735,6 +735,21 @@ static class Instalador
         string dir = j.Carpeta;
         try
         {
+            Opcion sinRs = t.Opciones.FirstOrDefault(x => x.Clave == "SinReShade");
+            if (sinRs != null && Valor(j, t, sinRs) != "0")
+            {
+                // Modo sin ReShade: el ReShade que tenga el juego (de otro programa) se aparta con copia y vuelve al quitar.
+                foreach (string nom in new[] { "dxgi.dll", "d3d11.dll", "d3d12.dll", "dinput8.dll", "opengl32.dll" })
+                {
+                    string f = Path.Combine(dir, nom);
+                    if (!File.Exists(f) || m.Puestos.Contains(f, StringComparer.OrdinalIgnoreCase) || OtroMioPuso(j, f) || !ReShade.EsReShade(f)) continue;
+                    if (File.Exists(f + Bak)) throw new Exception("No puedo apartar ReShade (" + nom + "): ya hay una copia " + nom + Bak + " en la carpeta del juego.");
+                    prog("Apartando ReShade", 0.04f);
+                    File.Move(f, f + Bak);
+                    if (!m.Copias.Contains(f, StringComparer.OrdinalIgnoreCase)) m.Copias.Add(f);
+                    App.Log("ReShade apartado: " + f);
+                }
+            }
             if (t.ReShade)
             {
                 if (!EsX64(j.Exe)) throw new Exception("Es un juego de 32 bits: los complementos de ReShade de " + t.Nombre + " son solo de 64 bits.");
@@ -1042,7 +1057,21 @@ static class Detector
     public static string NombreDe(string raiz, string exe)
     {
         string r = raiz.TrimEnd('\\'), n = Path.GetFileName(r);
-        if (!NombreRaro(n)) return Limpiar(n);
+        if (!NombreRaro(n))
+        {
+            // Carpeta puesta a mano con una sola palabra en minúsculas (p. ej. «duck»): si dentro está la carpeta
+            // del juego con su nombre completo («Untitled Goose Game»), se usa esa.
+            if (Regex.IsMatch(n, @"^[a-z0-9]+$"))
+                try
+                {
+                    DirectoryInfo dd = new DirectoryInfo(Path.GetDirectoryName(exe)), h = null;
+                    while (dd != null && !dd.FullName.TrimEnd('\\').Equals(r, StringComparison.OrdinalIgnoreCase)) { h = dd; dd = dd.Parent; }
+                    string[] genericas = { "bin", "binaries", "win64", "x64", "game", "pc", "juego", "files" };
+                    if (dd != null && h != null && !NombreRaro(h.Name) && !genericas.Contains(h.Name.ToLowerInvariant()) && Limpiar(h.Name).Contains(" ")) return Limpiar(h.Name);
+                }
+                catch { }
+            return Limpiar(n);
+        }
         // Carpeta con nombre raro (fecha, código de la descarga…): mejor el nombre de la subcarpeta del juego.
         DirectoryInfo d = new DirectoryInfo(Path.GetDirectoryName(exe)), hijo = null;
         while (d != null && !d.FullName.TrimEnd('\\').Equals(r, StringComparison.OrdinalIgnoreCase)) { hijo = d; d = d.Parent; }
@@ -1055,6 +1084,18 @@ static class Detector
     // Arregla el nombre de un juego ya guardado si es raro. true si lo ha cambiado.
     public static bool ArreglarNombre(Juego j)
     {
+        if (string.Equals(j.Origen, "carpeta", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(j.Nombre) && !string.IsNullOrEmpty(j.Exe) && Regex.IsMatch(j.Nombre, @"^[a-z0-9]+$"))
+            try
+            {
+                for (DirectoryInfo d = new DirectoryInfo(Path.GetDirectoryName(j.Exe)); d != null && d.Parent != null; d = d.Parent)
+                    if (d.Name.Equals(j.Nombre, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string nuevo = NombreDe(d.FullName, j.Exe);
+                        if (nuevo != j.Nombre && !NombreRaro(nuevo)) { j.Nombre = nuevo; j.AppId = null; return true; }
+                        break;
+                    }
+            }
+            catch { }
         if (string.Equals(j.Origen, "carpeta", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(j.Nombre) && !NombreRaro(j.Nombre) && !string.IsNullOrEmpty(j.Exe))
         {
             // Se busca la carpeta de la que salió el nombre y se limpia otra vez con las reglas nuevas.
@@ -1265,9 +1306,21 @@ static class Portadas
         {
             try
             {
-                string q = Uri.EscapeDataString(Regex.Replace(j.Nombre, "[^\\p{L}\\p{N} ]", " ").Trim());
-                Dictionary<string, object> d = Red.JsonObj("https://store.steampowered.com/api/storesearch/?term=" + q + "&l=spanish&cc=ES");
-                System.Collections.ArrayList items = d["items"] as System.Collections.ArrayList;
+                // Se prueba el nombre entero y, si Steam no da nada, sin «The Complete Edition» y similares
+                // y con menos palabras (Steam no encuentra «L A Noire The Complete Edition» pero sí «L.A. Noire»).
+                List<string> qs = new List<string> { j.Nombre };
+                string sinEd = Regex.Replace(j.Nombre, @"[\s:\-–]*(The\s+)?(Complete|Definitive|Ultimate|Deluxe|Digital Deluxe|GOTY|Game of the Year|Remastered|Enhanced|Gold|Premium|Anniversary|Director's Cut|Complete Edition)\b.*$", "", RegexOptions.IgnoreCase).Trim();
+                if (sinEd.Length > 1) qs.Add(sinEd);
+                string[] pal = sinEd.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int k = pal.Length - 1; k >= 2; k--) qs.Add(string.Join(" ", pal.Take(k)));
+                System.Collections.ArrayList items = null;
+                foreach (string qq in qs.Distinct())
+                {
+                    string q = Uri.EscapeDataString(qq.Trim());
+                    Dictionary<string, object> d = Red.JsonObj("https://store.steampowered.com/api/storesearch/?term=" + q + "&l=spanish&cc=ES");
+                    items = d["items"] as System.Collections.ArrayList;
+                    if (items != null && items.Count > 0) break;
+                }
                 if (items != null && items.Count > 0)
                 {
                     Dictionary<string, object> mejor = null; int pun = -1;
@@ -1390,9 +1443,25 @@ static class Portadas
                     g.DrawImage(ib, new RectangleF(w / 2f - w * 0.17f, h * 0.36f - w * 0.17f, w * 0.34f, w * 0.34f));
             }
             catch { }
-            using (Font f = new Font("Segoe UI Black", Math.Max(9, w / 12f), FontStyle.Bold))
+            // El nombre se encoge hasta que cabe entero (nombres largos como «L.A. Noire The Complete Edition»).
+            string nom = (j.Nombre ?? "").ToUpperInvariant();
+            RectangleF tr = new RectangleF(10, h * 0.6f, w - 20, h * 0.34f);
             using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord })
-                g.DrawString((j.Nombre ?? "").ToUpperInvariant(), f, Brushes.White, new RectangleF(10, h * 0.58f, w - 20, h * 0.36f), sf);
+            {
+                float tam = Math.Max(9, w / 12f);
+                Font f = new Font("Segoe UI Black", tam, FontStyle.Bold);
+                while (tam > 8)
+                {
+                    SizeF sz = g.MeasureString(nom, f, (int)tr.Width, sf);
+                    bool cortaPalabra = nom.Split(' ').Any(p => g.MeasureString(p, f).Width > tr.Width);
+                    if (sz.Height <= tr.Height && !cortaPalabra) break;
+                    tam -= 1; f.Dispose(); f = new Font("Segoe UI Black", tam, FontStyle.Bold);
+                }
+                using (SolidBrush sombra = new SolidBrush(Color.FromArgb(120, 0, 0, 0)))
+                    g.DrawString(nom, f, sombra, new RectangleF(tr.X + 1.5f, tr.Y + 2, tr.Width, tr.Height), sf);
+                g.DrawString(nom, f, Brushes.White, tr, sf);
+                f.Dispose();
+            }
         }
         return b;
     }

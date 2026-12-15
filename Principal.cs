@@ -1545,7 +1545,8 @@ class Principal : Form
 
         float descH = Ui.Alto(g, t.Desc, Ui.F9, Wc - 32);
         float avisoH = string.IsNullOrEmpty(t.Aviso) ? 0 : Ui.Alto(g, t.Aviso, Ui.F8, Wc - 32) + 8;
-        float cabH = 20 + 26 + 8 + descH + avisoH + (tr != null ? 34 : 0) + 34 + 10;
+        bool hayOpc = compat && t.Opciones.Any(o => o.Tipo != "fijo");
+        float cabH = 70 + descH + 4 + avisoH + (tr != null ? 34 : 0) + (!compat ? 26 : 0) + 14;
         float opcH = abiertaOpc ? AltoOpciones(g, t, Wc - 32) : 0;
         float ok = A("opc." + key, abiertaOpc ? 1 : 0, 11);
         float altoOpc = A("opch." + key, opcH, 11);
@@ -1560,7 +1561,11 @@ class Principal : Form
         Z(box, "box." + key, null, Cursors.Default);
 
         float cx = box.X + 16, cy = box.Y + 16;
-        Ui.Txt(g, t.Nombre, Ui.F12b, compat ? Color.White : Ui.Gris, new RectangleF(cx, cy, Wc - 150, 26));
+        // Botón «Configurar» arriba, junto al interruptor
+        string otxt = abiertaOpc ? "Ocultar" : "Configurar";
+        float obw = hayOpc ? Ui.Ancho(g, otxt, Ui.F8b) + 56 : 0;
+        RectangleF ob = new RectangleF(box.Right - 66 - 12 - obw, cy + 6, obw, 26);
+        Ui.Txt(g, t.Nombre, Ui.F12b, compat ? Color.White : Ui.Gris, new RectangleF(cx, cy, Wc - 100 - obw, 26));
         // Estado
         string soloJuego = string.IsNullOrEmpty(t.SoloExe) ? "" : System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(t.SoloExe.Split(';', ',')[0]), @"(?<=[a-z])(?=\d)", " ");
         string est = !compat ? (soloJuego.Length > 0 ? "SOLO " + soloJuego.ToUpperInvariant() : "NO COMPATIBLE") : tr != null ? "TRABAJANDO" : on ? "ACTIVO" : "APAGADO";
@@ -1598,22 +1603,34 @@ class Principal : Form
             Ui.Glow(g, pf.X + pf.Width * sh, pf.Y + 3, 24, 5, Color.White, 120);
             yy += 34;
         }
-        // Ajustes (se despliegan)
-        yy += 4;
-        RectangleF ob = new RectangleF(cx, yy, 150, 28);
-        if (compat && t.Opciones.Any(o => o.Tipo != "fijo"))
+        // Ajustes (se despliegan con el botón de arriba)
+        if (hayOpc)
         {
             float oh = H("ob." + key);
-            Ui.Txt(g, (abiertaOpc ? "Ocultar ajustes" : "Configurar") + "  ", Ui.F9b, Ui.Mix(tc, Color.White, oh * 0.5f), new RectangleF(ob.X, ob.Y, 140, 28));
-            float aw2 = Ui.Ancho(g, (abiertaOpc ? "Ocultar ajustes" : "Configurar") + "  ", Ui.F9b);
+            float act = Math.Max(oh, ok);
+            Ui.Fill(g, ob, 13, Ui.Al(tc, 0.10f + 0.12f * act));
+            Ui.Borde(g, ob, 13, Ui.Al(tc, 0.35f + 0.4f * act), 1.1f);
+            // engranaje sencillo
+            float gx = ob.X + 15, gy = ob.Y + 13;
+            using (Pen p = new Pen(Ui.Mix(tc, Color.White, 0.3f + 0.4f * oh), 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                g.DrawEllipse(p, gx - 3.2f, gy - 3.2f, 6.4f, 6.4f);
+                for (int i = 0; i < 6; i++)
+                {
+                    double an = i * Math.PI / 3 + oh * 0.6;
+                    g.DrawLine(p, gx + (float)Math.Cos(an) * 4.6f, gy + (float)Math.Sin(an) * 4.6f, gx + (float)Math.Cos(an) * 6.4f, gy + (float)Math.Sin(an) * 6.4f);
+                }
+            }
+            Ui.Txt(g, otxt, Ui.F8b, Ui.Mix(tc, Color.White, 0.45f + 0.4f * oh), new RectangleF(ob.X + 27, ob.Y, ob.Width - 44, ob.Height), StringAlignment.Near);
             GraphicsState s2 = g.Save();
-            g.TranslateTransform(ob.X + aw2 + 6, ob.Y + 14); g.RotateTransform(180 * ok);
-            using (Pen p = new Pen(tc, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) { g.DrawLine(p, -5, -2, 0, 3); g.DrawLine(p, 0, 3, 5, -2); }
+            g.TranslateTransform(ob.Right - 12, ob.Y + 13); g.RotateTransform(180 * ok);
+            using (Pen p = new Pen(tc, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) { g.DrawLine(p, -4, -1.5f, 0, 2.5f); g.DrawLine(p, 0, 2.5f, 4, -1.5f); }
             g.Restore(s2);
-            Z(new RectangleF(ob.X - 4, ob.Y, aw2 + 22, 28), "ob." + key, () => { if (abiertasOpc.Contains(t.Id)) abiertasOpc.Remove(t.Id); else abiertasOpc.Add(t.Id); });
+            Z(new RectangleF(ob.X - 3, ob.Y - 3, ob.Width + 6, ob.Height + 6), "ob." + key, () => { if (abiertasOpc.Contains(t.Id)) abiertasOpc.Remove(t.Id); else abiertasOpc.Add(t.Id); });
         }
-        else if (!compat)
+        if (!compat)
         {
+            ob = new RectangleF(cx, yy + 4, Wc - 32, 34);
             string otra = Catalogo.Todas.Where(x => x.Id == "mfg").Select(x => x.Nombre).FirstOrDefault();
             Ui.Txt(g, "Solo funciona en " + (soloJuego.Length > 0 ? soloJuego : t.SoloExe) + "." + (otra != null && t.Id != "mfg" ? " Aquí usa " + otra + " (abajo)." : ""), Ui.F8, Ui.Al(Ui.Texto, 0.75f), new RectangleF(ob.X, ob.Y, Wc - 32, 34), StringAlignment.Near, StringAlignment.Near, true);
         }
@@ -1656,8 +1673,8 @@ class Principal : Form
                 grupo = o.Grupo;
                 if (grupo != null)
                 {
-                    Ui.Txt(g, grupo.ToUpperInvariant(), Ui.F7b, Ui.Al(tc, 0.9f * k), new RectangleF(x, y + 8 + dy, w, 16));
-                    using (Pen p = new Pen(Ui.Al(tc, 0.15f * k))) g.DrawLine(p, x + Ui.Ancho(g, grupo.ToUpperInvariant(), Ui.F7b) + 8, y + 16 + dy, x + w, y + 16 + dy);
+                    Ui.Txt(g, grupo.ToUpperInvariant(), Ui.F7b, Ui.Al(tc, 0.9f * k), new RectangleF(x + 8, y + 8 + dy, w - 8, 16));
+                    using (Pen p = new Pen(Ui.Al(tc, 0.15f * k))) g.DrawLine(p, x + 8 + Ui.Ancho(g, grupo.ToUpperInvariant(), Ui.F7b) + 8, y + 16 + dy, x + w - 8, y + 16 + dy);
                     y += 26;
                 }
             }
@@ -1693,15 +1710,17 @@ class Principal : Form
         {
             // Botones segmentados con indicador deslizante.
             Ui.Fill(g, ctl, 13, Ui.Al(Color.Black, 0.35f * k));
-            float sx = ctl.X + 2, segW = (ctl.Width - 4) / l.Count;
-            float ix = A(id + ".ix", sx + sel * segW, 14);
-            Ui.Grad(g, new RectangleF(ix, ctl.Y + 2, segW, ctl.Height - 4), 11, Ui.Al(Ui.Mix(tc, Color.White, 0.1f), k), Ui.Al(Ui.Mix(tc, Color.Black, 0.3f), k), 90);
+            float sx = ctl.X + 2, libre = (ctl.Width - 4 - (tw - 0)) / l.Count;
+            float[] ws = l.Select(p => Ui.Ancho(g, p.Key, Ui.F8b) + 14 + libre).ToArray();
+            float[] xs = new float[l.Count]; for (int q = 0; q < l.Count; q++) xs[q] = q == 0 ? sx : xs[q - 1] + ws[q - 1];
+            float ix = A(id + ".ix", xs[sel], 14), iw = A(id + ".iw", ws[sel], 14);
+            Ui.Grad(g, new RectangleF(ix, ctl.Y + 2, iw, ctl.Height - 4), 11, Ui.Al(Ui.Mix(tc, Color.White, 0.1f), k), Ui.Al(Ui.Mix(tc, Color.Black, 0.3f), k), 90);
             for (int i = 0; i < l.Count; i++)
             {
                 string val = l[i].Value;
-                RectangleF r = new RectangleF(sx + i * segW, ctl.Y, segW, ctl.Height);
+                RectangleF r = new RectangleF(xs[i], ctl.Y, ws[i], ctl.Height);
                 float h = H(id + "." + i);
-                float on = Math.Max(0, 1 - Math.Abs(ix - r.X) / segW);
+                float on = Math.Max(0, 1 - Math.Abs(ix - r.X) / ws[i]);
                 Ui.Txt(g, l[i].Key, Ui.F8b, Ui.Al(Ui.Mix(Ui.Mix(Ui.Gris, Color.White, h), Color.FromArgb(8, 16, 12), on), k), r, StringAlignment.Center);
                 Z(r, id + "." + i, () => CambiarOpcion(j, t, o, val, true));
             }
