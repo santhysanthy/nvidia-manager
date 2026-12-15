@@ -164,12 +164,42 @@ static class Locales
                 string p = Path.Combine(lib, "steamapps", "common", steamRel);
                 if (File.Exists(p)) return p;
             }
-        foreach (string raiz in Raices())
+        // Si hay varias copias (Escritorio, Descargas…), se usa la más nueva: así nunca se pone una versión vieja.
+        List<string> todas = new List<string>();
+        foreach (string raiz in Raices()) BuscarTodas(raiz, nombre, 0, todas);
+        return todas.Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(f => Nueva(f)).FirstOrDefault();
+    }
+
+    // Para comparar versiones de un archivo: la versión que lleva dentro y, si no tiene, la fecha.
+    public static Tuple<Version, DateTime> Nueva(string f)
+    {
+        Version v = new Version(0, 0);
+        try { FileVersionInfo fv = FileVersionInfo.GetVersionInfo(f); Version.TryParse((fv.FileVersion ?? "").Split(' ')[0].Replace(',', '.'), out v); if (v == null) v = new Version(0, 0); } catch { }
+        DateTime d = DateTime.MinValue; try { d = File.GetLastWriteTimeUtc(f); } catch { }
+        return Tuple.Create(v, d);
+    }
+    public static bool MasNueva(string a, string b)   // ¿a es más nueva que b?
+    {
+        Tuple<Version, DateTime> x = Nueva(a), y = Nueva(b);
+        int c = x.Item1.CompareTo(y.Item1);
+        return c != 0 ? c > 0 : x.Item2 > y.Item2;
+    }
+
+    static void BuscarTodas(string dir, string nombre, int prof, List<string> r)
+    {
+        try
         {
-            string p = Buscar(raiz, nombre, 0);
-            if (p != null) return p;
+            string p = Path.Combine(dir, nombre);
+            if (File.Exists(p)) r.Add(p);
+            if (prof >= 3 || r.Count > 20) return;
+            foreach (string d in Directory.GetDirectories(dir))
+            {
+                string n = Path.GetFileName(d);
+                if (n.StartsWith(".") || n.Equals("node_modules", StringComparison.OrdinalIgnoreCase)) continue;
+                BuscarTodas(d, nombre, prof + 1, r);
+            }
         }
-        return null;
+        catch { }
     }
 
     static string Buscar(string dir, string nombre, int prof)
@@ -630,6 +660,14 @@ static class Instalador
                 {
                     if (a.Opcional) continue;
                     throw new FaltaArchivo(a, "Falta " + a.Nombre + ". " + (a.Ayuda ?? "Ponlo en la carpeta de archivos de Ajustes."));
+                }
+                // El juego ya trae ese archivo (lo puso el usuario u otro programa) y es igual o más nuevo
+                // que el que tenemos: se respeta y no se cambia por una versión más vieja.
+                if (a.Origen == "local" && File.Exists(dest) && !m.Puestos.Contains(dest, StringComparer.OrdinalIgnoreCase) && !Locales.MasNueva(src, dest))
+                {
+                    prog(a.Nombre + ": se deja el que ya tiene el juego (es igual o más nuevo)", 0.1f + 0.75f * n / Math.Max(1, t.Archivos.Count));
+                    App.Log("Se respeta " + dest + " (igual o más nuevo que " + src + ")");
+                    continue;
                 }
                 Poner(j, m, dest, d => File.Copy(src, d, true));
             }
