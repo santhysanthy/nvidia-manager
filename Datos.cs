@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 static class App
 {
-    public const string Version = "1.0.1";
+    public const string Version = "1.0.2";
     public const string Repo = "santhysanthy/nvidia-manager";
     public const string Nombre = "NVIDIA MANAGER";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
@@ -297,7 +297,7 @@ static class DeSerie
         {
             Id = "reflex2", Nombre = "Reflex 2 · Frame Warp", Corto = "R2", Color = "#46E6A0", ReShade = true, SoloExe = "Cyberpunk2077.exe",
             Desc = "Mueve la imagen con tu ratón justo antes de mostrarla: los giros se notan al instante aunque el juego vaya a pocos FPS. Complemento de ReShade de chasmlol (reflex2-framewarp-reshade). En el juego activa DLSS y DLSS Frame Generation; F10 lo enciende y apaga.",
-            Aviso = "No funciona en juegos online ni en juegos con antitrampas (te podrían banear): úsalo solo en modo un jugador. Necesita nvngx_latewarp.dll de tu copia de THE FINALS (gratis en Steam).",
+            Aviso = "Hecho solo para Cyberpunk 2077 (modo un jugador). Nunca en juegos online ni con antitrampas: te podrían banear. Necesita nvngx_latewarp.dll de THE FINALS: si no lo tienes, NVIDIA MANAGER instala THE FINALS (gratis) con Steam y lo coge solo.",
         };
         r.Archivos.Add(new Archivo { Nombre = "FrameWarp.addon64", Origen = "github", Repo = "chasmlol/reflex2-framewarp-reshade", Asset = "FrameWarp.addon64" });
         r.Archivos.Add(new Archivo
@@ -310,6 +310,7 @@ static class DeSerie
         r.Archivos.Add(new Archivo { Nombre = "dxcompiler.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxcompiler.dll", SaltarSiSdk = true });
         r.Archivos.Add(new Archivo { Nombre = "dxil.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxil.dll", SaltarSiSdk = true });
         string fw = "reshade:FrameWarp|";
+        r.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de ReShade", "lista", "reshade:INPUT|KeyOverlay", "36,0,0,0", "Inicio=36,0,0,0;Fin=35,0,0,0;Insert=45,0,0,0;Re Pág=33,0,0,0;Av Pág=34,0,0,0;F12=123,0,0,0;Pausa=19,0,0,0;Ctrl + Inicio=36,1,0,0", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes (pestaña Add-ons).", grupo: "Menú"));
         r.Opciones.Add(O("FrameGen", "Generación de fotogramas con Warp", "bool", fw + "FrameGen", "0", ayuda: "Muestra también los fotogramas generados con el warp. Deja DLSS FG encendido en el juego.", grupo: "Generación"));
         r.Opciones.Add(O("FrameGenMult", "Multiplicador", "lista", fw + "FrameGenMult", "2", "2x=2;3x=3;4x=4", grupo: "Generación"));
         r.Opciones.Add(O("FrameGenTiming", "Ritmo de los fotogramas", "lista", fw + "FrameGenTiming", "0", "Original=0;Espaciado=1", ayuda: "Si ves contornos o tirones al girar, prueba Espaciado.", grupo: "Generación"));
@@ -327,13 +328,14 @@ static class DeSerie
         Tec d = new Tec
         {
             Id = "dlss5", Nombre = "DLSS 5 · Neural Rendering", Corto = "D5", Color = "#76B900", ReShade = true,
-            Desc = "Pasa la imagen del juego por la red neuronal de DLSS 5 (luz, piel y materiales más realistas). Usa ReShade + el complemento RenoDX DLSS 5. Funciona en juegos DX11/DX12 que ya tengan DLSS. En el juego, Inicio abre ReShade.",
+            Desc = "Pasa la imagen del juego por la red neuronal de DLSS 5 (luz, piel y materiales más realistas). Usa ReShade + el complemento RenoDX DLSS 5. Funciona en juegos DX11/DX12 que ya tengan DLSS. En el juego, la tecla del menú (Inicio si no la cambias) abre ReShade: los ajustes de DLSS 5 están en la pestaña Add-ons.",
             Aviso = "Usa los archivos que ya tienes en el PC (renodx-dlss5.addon64 y nvngx_dlssnr.dll, por ejemplo en Escritorio\\Dlls5): no se descargan porque no tienen licencia para repartirse.",
         };
         d.Archivos.Add(new Archivo { Nombre = "renodx-dlss5.addon64", Origen = "local", Buscar = "renodx-dlss5.addon64", Ayuda = "Pon renodx-dlss5.addon64 en la carpeta de archivos de Ajustes." });
         d.Archivos.Add(new Archivo { Nombre = "nvngx_dlssnr.dll", Origen = "local", Buscar = "nvngx_dlssnr.dll", Ayuda = "Pon nvngx_dlssnr.dll (el modelo de DLSS 5) en la carpeta de archivos de Ajustes." });
         d.Archivos.Add(new Archivo { Nombre = "nvngx_dlss.dll", Origen = "local", Buscar = "nvngx_dlss.dll", SoloSiFalta = true, Opcional = true });
         string nr = "reshade:RenoDX.DLSS5|";
+        d.Opciones.Add(O("TeclaMenu", "Tecla que abre el menú de ReShade", "lista", "reshade:INPUT|KeyOverlay", "36,0,0,0", "Inicio=36,0,0,0;Fin=35,0,0,0;Insert=45,0,0,0;Re Pág=33,0,0,0;Av Pág=34,0,0,0;F12=123,0,0,0;Pausa=19,0,0,0;Ctrl + Inicio=36,1,0,0", ayuda: "Pulsa esa tecla dentro del juego para ver y cambiar los ajustes (pestaña Add-ons).", grupo: "Menú"));
         d.Opciones.Add(O("NeuralUplift", "DLSS 5 encendido", "bool", nr + "NeuralUplift", "1", grupo: "Efecto"));
         d.Opciones.Add(O("NRPreset", "Preset", "lista", nr + "NRPreset", "", "Sin tocar=;Por defecto=0;Preset 1=1;Preset 2=2;Preset 3=3", grupo: "Efecto"));
         d.Opciones.Add(O("NRStyle", "Estilo", "lista", nr + "NRStyle", "", "Sin tocar=;Natural=0;Cinemático=1", grupo: "Efecto"));

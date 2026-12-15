@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -182,7 +183,7 @@ class Principal : Form
 
         // Solo se repinta si algo se mueve o hay una rueda de carga; en reposo no se gasta nada.
         bool continuo = trabajos.Count > 0 || detectando || actualizando != null || cargandoPortadas || lanzando != null;
-        if (WindowState == FormWindowState.Minimized) return; // minimizado no se pinta nada (el juego va a tope)
+        if (WindowState == FormWindowState.Minimized || !Visible) return; // minimizado no se pinta nada (el juego va a tope)
         if (mov || continuo) Invalidate();
     }
 
@@ -492,6 +493,7 @@ class Principal : Form
     }
 
     // ---------------- barra superior ----------------
+    Bitmap logoBmp; string logoDe;
     void Barra(Graphics g, int W)
     {
         using (LinearGradientBrush lg = new LinearGradientBrush(new Rectangle(0, 0, W, TopH), Color.FromArgb(235, 12, 17, 16), Color.FromArgb(200, 12, 17, 16), 90f)) g.FillRectangle(lg, 0, 0, W, TopH);
@@ -502,13 +504,13 @@ class Principal : Form
         RectangleF li = new RectangleF(20, 15, 34, 34);
         float lh = H("logo");
         Ui.Glow(g, li.X + 17, li.Y + 17, 26 + 6 * lh, 26 + 6 * lh, Ui.Ac, (int)(60 + 60 * lh));
-        Ui.Grad(g, li, 10, Ui.Mix(Ui.Ac, Color.White, 0.2f), Ui.Mix(Ui.Ac, Color.Black, 0.5f), 60);
-        using (GraphicsPath v = new GraphicsPath())
-        {
-            float x = li.X, y = li.Y, s = li.Width;
-            v.AddPolygon(new[] { new PointF(x + s * 0.24f, y + s * 0.78f), new PointF(x + s * 0.24f, y + s * 0.22f), new PointF(x + s * 0.39f, y + s * 0.22f), new PointF(x + s * 0.61f, y + s * 0.56f), new PointF(x + s * 0.61f, y + s * 0.22f), new PointF(x + s * 0.76f, y + s * 0.22f), new PointF(x + s * 0.76f, y + s * 0.78f), new PointF(x + s * 0.61f, y + s * 0.78f), new PointF(x + s * 0.39f, y + s * 0.44f), new PointF(x + s * 0.39f, y + s * 0.78f) });
-            g.FillPath(Brushes.White, v);
-        }
+        // El mismo logo que el icono (en el color de la app), pintado una vez y guardado.
+        string lk = Ui.ToHex(Ui.Ac);
+        if (logoBmp == null || logoDe != lk) { if (logoBmp != null) logoBmp.Dispose(); logoBmp = Ui.Icono(96, Ui.Ac); logoDe = lk; }
+        float ls = 38 + 3 * lh;
+        InterpolationMode lim = g.InterpolationMode; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.DrawImage(logoBmp, new RectangleF(li.X + 17 - ls / 2, li.Y + 17 - ls / 2, ls, ls));
+        g.InterpolationMode = lim;
         using (LinearGradientBrush tg = new LinearGradientBrush(new RectangleF(62, 14, 110, 30), Color.White, Ui.Mix(Ui.Ac, Color.White, 0.25f), 0f))
             g.DrawString("NVIDIA", Ui.Logo, tg, 60, 11);
         Ui.Txt(g, "M A N A G E R", Ui.F7b, Ui.Al(Ui.Ac, 0.85f), 64, 42);
@@ -596,26 +598,125 @@ class Principal : Form
     }
 
     // ---------------- botón genérico ----------------
+    // Botones: relieve con brillo arriba, sombra que se separa al pasar el ratón (el botón "sube"),
+    // se hunde al pulsar y los iconos están dibujados a mano y se animan (la flecha gira, la papelera abre la tapa…).
     bool Boton(Graphics g, RectangleF r, string id, string texto, Action clic, bool lleno = false, Color? color = null, string icono = null, bool activo = true)
     {
         Color c = color ?? Ui.Ac;
         float h = activo ? H(id) : 0, pr = A("p." + id, 0, 14);
         RectangleF rr = r; rr.Inflate(-pr * 1.5f, -pr * 1.5f);
-        if (lleno)
+        rr.Offset(0, -1.5f * h + pr);
+        float rad = rr.Height / 2;
+        bool rojo = color.HasValue && color.Value.ToArgb() == Ui.Rojo.ToArgb();
+        if (activo)
         {
-            if (h > 0.01f) Ui.Glow(g, rr.X + rr.Width / 2, rr.Y + rr.Height / 2, rr.Width * 0.65f, rr.Height * 1.1f, c, (int)(90 * h));
-            Ui.Grad(g, rr, rr.Height / 2, Ui.Mix(c, Color.White, 0.12f + 0.12f * h), Ui.Mix(c, Color.Black, 0.3f), 90);
+            // Sombra debajo (más separada cuanto más "sube").
+            Ui.Fill(g, new RectangleF(rr.X + 2, rr.Y + 3 + 2 * h, rr.Width - 4, rr.Height), rad, Color.FromArgb((int)(70 + 40 * h), 0, 0, 0));
+        }
+        if (lleno && activo)
+        {
+            if (h > 0.01f) Ui.Glow(g, rr.X + rr.Width / 2, rr.Y + rr.Height / 2 + 4, rr.Width * 0.62f, rr.Height * 1.15f, c, (int)(95 * h));
+            using (GraphicsPath p = Ui.Round(rr, rad))
+            using (LinearGradientBrush lg = new LinearGradientBrush(new RectangleF(rr.X, rr.Y - 1, rr.Width, rr.Height + 2), Color.White, c, 90f))
+            {
+                lg.InterpolationColors = new ColorBlend
+                {
+                    Colors = new[] { Ui.Mix(c, Color.White, 0.32f + 0.12f * h), Ui.Mix(c, Color.White, 0.08f + 0.08f * h), Ui.Mix(c, Color.Black, 0.12f), Ui.Mix(c, Color.Black, 0.32f) },
+                    Positions = new[] { 0f, 0.45f, 0.55f, 1f }
+                };
+                g.FillPath(lg, p);
+            }
+            // Filo de luz arriba y borde oscuro abajo: da volumen.
+            Ui.Borde(g, new RectangleF(rr.X + 0.5f, rr.Y + 0.5f, rr.Width - 1, rr.Height - 1), rad, Color.FromArgb((int)(90 + 50 * h), 255, 255, 255), 1f);
+            using (GraphicsPath p = Ui.Round(rr, rad))
+            using (Pen pn = new Pen(Color.FromArgb(70, 0, 0, 0), 1f)) { g.SetClip(new RectangleF(rr.X, rr.Y + rr.Height * 0.6f, rr.Width, rr.Height)); g.DrawPath(pn, p); g.ResetClip(); }
         }
         else
         {
-            Ui.Fill(g, rr, rr.Height / 2, Ui.Al(c, 0.07f + 0.13f * h));
-            Ui.Borde(g, rr, rr.Height / 2, Ui.Al(c, 0.35f + 0.4f * h));
+            Color base1 = Ui.Mix(Color.FromArgb(24, 32, 30), c, 0.10f + 0.16f * h), base2 = Ui.Mix(Color.FromArgb(14, 19, 18), c, 0.04f + 0.10f * h);
+            if (!activo) { base1 = Color.FromArgb(22, 28, 27); base2 = Color.FromArgb(16, 21, 20); }
+            Ui.Grad(g, rr, rad, base1, base2, 90);
+            if (h > 0.01f) Ui.Glow(g, rr.X + rr.Width / 2, rr.Bottom, rr.Width * 0.5f, rr.Height * 0.6f, c, (int)(60 * h));
+            using (GraphicsPath p = Ui.Round(new RectangleF(rr.X + 0.5f, rr.Y + 0.5f, rr.Width - 1, rr.Height - 1), rad))
+            using (LinearGradientBrush bl = new LinearGradientBrush(new RectangleF(rr.X, rr.Y - 1, rr.Width, rr.Height + 2), Ui.Al(Ui.Mix(c, Color.White, 0.3f), activo ? 0.55f + 0.4f * h : 0.15f), Ui.Al(c, activo ? 0.18f + 0.3f * h : 0.08f), 90f))
+            using (Pen pn = new Pen(bl, 1.2f)) g.DrawPath(pn, p);
         }
-        Color tc = !activo ? Ui.Al(Ui.Gris, 0.6f) : lleno ? Color.FromArgb(8, 18, 14) : Ui.Mix(Ui.Texto, Color.White, h);
-        string t = icono != null ? icono + "  " + texto : texto;
-        Ui.Txt(g, t, Ui.F9b, tc, rr, StringAlignment.Center);
+        Color tc = !activo ? Ui.Al(Ui.Gris, 0.55f) : lleno ? Color.FromArgb(6, 20, 13) : Ui.Mix(rojo ? Ui.Mix(Ui.Texto, Ui.Rojo, 0.35f) : Ui.Texto, Color.White, h);
+        // Icono + texto centrados de verdad (midiendo el texto).
+        float tw = Ui.Ancho(g, texto, Ui.F9b);
+        bool vec = icono != null && IconoVec(null, icono, 0, 0, 0, tc, 0);
+        float iw = icono == null ? 0 : vec ? 16 : Ui.Ancho(g, icono, Ui.F9b);
+        float gap = icono == null ? 0 : 8;
+        float x0 = rr.X + (rr.Width - (iw + gap + tw)) / 2;
+        if (icono != null)
+        {
+            if (vec) IconoVec(g, icono, x0 + 8, rr.Y + rr.Height / 2, 14, tc, h);
+            else Ui.Txt(g, icono, Ui.F9b, tc, new RectangleF(x0, rr.Y, iw + 4, rr.Height));
+        }
+        Ui.Txt(g, texto, Ui.F9b, tc, new RectangleF(x0 + iw + gap - 1, rr.Y, tw + 6, rr.Height));
         if (activo) Z(r, id, clic);
         return h > 0;
+    }
+
+    // Iconos dibujados con líneas (se ven nítidos a cualquier tamaño, a diferencia de los de la fuente).
+    // Con g == null solo dice si sabe dibujar ese icono.
+    bool IconoVec(Graphics g, string ic, float cx, float cy, float s, Color c, float h)
+    {
+        string[] sabe = { "⟳", "🗑", "＋", "+", "⇪", "▣", "▶", "✎", "⚙", "↻" };
+        if (Array.IndexOf(sabe, ic) < 0) return false;
+        if (g == null) return true;
+        float k = s / 14f;
+        GraphicsState st = g.Save();
+        g.TranslateTransform(cx, cy);
+        using (Pen p = new Pen(c, 1.7f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        using (SolidBrush b = new SolidBrush(c))
+        {
+            switch (ic)
+            {
+                case "⟳": case "↻":
+                    g.RotateTransform(200 * h);
+                    g.DrawArc(p, -6 * k, -6 * k, 12 * k, 12 * k, -60, 290);
+                    g.FillPolygon(b, new[] { new PointF(3.2f * k, -8.4f * k), new PointF(7.6f * k, -4.6f * k), new PointF(2.2f * k, -2.6f * k) });
+                    break;
+                case "🗑":
+                    float tapa = -2.2f * h;
+                    g.DrawLine(p, -6.5f * k, (-4.5f + tapa) * k, 6.5f * k, (-4.5f + tapa) * k);
+                    g.DrawLine(p, -2f * k, (-6.5f + tapa) * k, 2f * k, (-6.5f + tapa) * k);
+                    g.DrawLines(p, new[] { new PointF(-5f * k, -2.5f * k), new PointF(-4.2f * k, 6.5f * k), new PointF(4.2f * k, 6.5f * k), new PointF(5f * k, -2.5f * k) });
+                    g.DrawLine(p, -1.6f * k, -0.5f * k, -1.4f * k, 4.2f * k); g.DrawLine(p, 1.6f * k, -0.5f * k, 1.4f * k, 4.2f * k);
+                    break;
+                case "＋": case "+":
+                    g.RotateTransform(90 * h);
+                    g.DrawLine(p, -6 * k, 0, 6 * k, 0); g.DrawLine(p, 0, -6 * k, 0, 6 * k);
+                    break;
+                case "⇪":
+                    float up = -1.8f * h;
+                    g.DrawLine(p, 0, (4f + up) * k, 0, (-6f + up) * k);
+                    g.DrawLines(p, new[] { new PointF(-4.5f * k, (-1.8f + up) * k), new PointF(0, (-6.3f + up) * k), new PointF(4.5f * k, (-1.8f + up) * k) });
+                    g.DrawLines(p, new[] { new PointF(-6.5f * k, 3f * k), new PointF(-6.5f * k, 6.5f * k), new PointF(6.5f * k, 6.5f * k), new PointF(6.5f * k, 3f * k) });
+                    break;
+                case "▣":
+                    using (GraphicsPath rp = Ui.Round(new RectangleF(-7 * k, -5.5f * k, 14 * k, 11 * k), 2.2f * k)) g.DrawPath(p, rp);
+                    g.DrawLines(p, new[] { new PointF(-4.5f * k, 3.2f * k), new PointF(-1.2f * k, -0.3f * k), new PointF(1.2f * k, 2f * k), new PointF(3f * k, 0.4f * k), new PointF(4.8f * k, 3.2f * k) });
+                    g.FillEllipse(b, (2.2f - 1.3f) * k, (-3f - 1.3f) * k, 2.6f * k, 2.6f * k);
+                    break;
+                case "▶":
+                    g.FillPolygon(b, new[] { new PointF(-4 * k, -6 * k), new PointF(6 * k, 0), new PointF(-4 * k, 6 * k) });
+                    break;
+                case "✎":
+                    g.RotateTransform(-12 * h);
+                    g.DrawLines(p, new[] { new PointF(-5.5f * k, 5.5f * k), new PointF(-5f * k, 2.5f * k), new PointF(3.5f * k, -6f * k), new PointF(6f * k, -3.5f * k), new PointF(-2.5f * k, 5f * k), new PointF(-5.5f * k, 5.5f * k) });
+                    break;
+                case "⚙":
+                    g.RotateTransform(90 * h);
+                    for (int i = 0; i < 8; i++) { g.RotateTransform(45); g.DrawLine(p, 0, -5.2f * k, 0, -7f * k); }
+                    g.DrawEllipse(p, -4.6f * k, -4.6f * k, 9.2f * k, 9.2f * k);
+                    g.DrawEllipse(p, -1.6f * k, -1.6f * k, 3.2f * k, 3.2f * k);
+                    break;
+            }
+        }
+        g.Restore(st);
+        return true;
     }
 
     void Spinner(Graphics g, float cx, float cy, float r, Color c, float grosor = 2.5f)
@@ -846,34 +947,54 @@ class Principal : Form
     // Al darle a jugar: una onda del color de la app llena la ventana con la portada, se abre el juego
     // (en otro hilo, sin parar la ventana) y el launcher se minimiza. Si en Ajustes está activado,
     // vuelve a aparecer cuando cierras el juego.
-    Juego lanzando; PointF lanzaDesde; bool lanzado, minimizadoPorJuego;
+    Juego lanzando; PointF lanzaDesde; bool lanzado, abiertoOk, ocultoPorJuego; double lanzIni;
+    const double DuracionLanzar = 3.2;   // segundos de animación antes de que el launcher se quite de en medio
+    float LanzK() { return lanzando == null ? 0 : (float)Math.Min(1, (reloj.Elapsed.TotalSeconds - lanzIni) / DuracionLanzar); }
+
     void Jugar(Juego j, float x, float y)
     {
         if (lanzando != null) return;
         if (!File.Exists(j.Exe)) { ToastAdd("No encuentro " + Path.GetFileName(j.Exe) + ". ¿Has movido o desinstalado el juego?", Ui.Rojo); Sonido.Error(); return; }
-        lanzando = j; lanzaDesde = new PointF(x, y); lanzado = false;
+        lanzando = j; lanzaDesde = new PointF(x, y); lanzado = false; abiertoOk = false;
+        lanzIni = reloj.Elapsed.TotalSeconds;
         Explosion("burst.play." + j.Id);
-        an.Remove("lanz"); A("lanz", 1, 2.4f, 0);
         Sonido.Jugar();
         Despertar();
     }
 
     void TickLanzar()
     {
-        if (lanzando == null) return;
-        AF a; if (!an.TryGetValue("lanz", out a)) return;
-        if (!lanzado && a.V > 0.55f)
+        if (lanzando == null || ocultoPorJuego) return;
+        float k = LanzK();
+        if (!lanzado && k > 0.35f)
         {
             lanzado = true;
             Juego j = lanzando;
             ThreadPool.QueueUserWorkItem(_ => AbrirJuego(j));
         }
-        if (lanzado && a.V > 0.97f && WindowState != FormWindowState.Minimized)
+        // Cuando acaba la animación (y el juego ya se ha lanzado), el launcher se va:
+        // se esconde si tiene que volver al cerrar el juego, o se cierra del todo si no.
+        if (k >= 1 && abiertoOk)
         {
-            minimizadoPorJuego = true;
             if (completa) PantallaCompleta();
-            WindowState = FormWindowState.Minimized;
+            if (Datos.AB("VolverAlCerrarJuego", true)) { ocultoPorJuego = true; Hide(); }
+            else { cerrar = true; Close(); }
         }
+    }
+
+    // Si lo vuelven a abrir (acceso directo) mientras está escondido por un juego, vuelve normal.
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible && ocultoPorJuego) BeginInvoke((Action)(() => Volver(null))); }
+
+    // Vuelve a aparecer (al cerrar el juego, o si el juego no llega a abrirse).
+    void Volver(string aviso)
+    {
+        lanzando = null; ocultoPorJuego = false;
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        an.Remove("intro"); A("intro", 1, 5, 0);
+        Activate(); BringToFront();
+        if (aviso != null) ToastAdd(aviso, Ui.Amarillo, 7);
+        Despertar();
     }
 
     void AbrirJuego(Juego j)
@@ -887,30 +1008,26 @@ class Principal : Form
             else
                 Process.Start(new ProcessStartInfo(j.Exe) { WorkingDirectory = j.Carpeta, UseShellExecute = true });
             App.Log("Jugar: " + j.Nombre);
+            UI(() => abiertoOk = true);
         }
         catch (Exception e)
         {
             App.Log("Jugar " + j.Nombre + ": " + e.Message);
-            UI(() => { lanzando = null; an.Remove("lanz"); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; ToastAdd("No se pudo abrir " + j.Nombre + ": " + e.Message, Ui.Rojo); Sonido.Error(); });
+            UI(() => { lanzando = null; ToastAdd("No se pudo abrir " + j.Nombre + ": " + e.Message, Ui.Rojo); Sonido.Error(); Despertar(); });
             return;
         }
         // Espera a que el juego arranque (Steam y algunos juegos se reinician solos) y luego a que se cierre.
         bool visto = false;
-        for (int i = 0; i < 120 && !visto; i++) { Thread.Sleep(500); visto = Corriendo(nombreProc); }
-        UI(() => { lanzando = null; an.Remove("lanz"); Despertar(); });
-        if (!visto) return;
+        for (int i = 0; i < 180 && !visto; i++) { Thread.Sleep(500); visto = Corriendo(nombreProc); }
+        if (!visto)
+        {
+            UI(() => Volver("No he visto abrirse " + j.Nombre + ". Si tarda, puede que Steam o su launcher lo estén preparando."));
+            return;
+        }
         int libres = 0;
         while (libres < 3) { Thread.Sleep(1500); libres = Corriendo(nombreProc) ? 0 : libres + 1; }
         App.Log("Juego cerrado: " + j.Nombre);
-        if (Datos.AB("VolverAlCerrarJuego", true))
-            UI(() =>
-            {
-                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-                minimizadoPorJuego = false;
-                an.Remove("intro"); A("intro", 1, 7, 0);
-                Activate(); BringToFront();
-                Despertar();
-            });
+        UI(() => Volver(null));
     }
 
     static bool Corriendo(string nombre)
@@ -924,10 +1041,9 @@ class Principal : Form
     void DibujarLanzar(Graphics g, int W, int Hh)
     {
         if (lanzando == null) return;
-        AF a; if (!an.TryGetValue("lanz", out a)) return;
-        float k = a.V;
+        float k = LanzK();
         float diag = (float)Math.Sqrt(W * W + Hh * Hh);
-        float e = 1 - (float)Math.Pow(1 - Math.Min(1, k * 1.25f), 3);
+        float e = 1 - (float)Math.Pow(1 - Math.Min(1, k / 0.38f), 3);
         float rad = diag * e;
         // Onda que sale del botón.
         using (GraphicsPath p = new GraphicsPath())
@@ -936,12 +1052,13 @@ class Principal : Form
             using (SolidBrush b = new SolidBrush(Color.FromArgb(235, Ui.Mix(Color.FromArgb(6, 10, 9), Ui.Ac, 0.12f)))) g.FillPath(b, p);
             using (Pen pen = new Pen(Ui.Al(Ui.Ac, 0.8f * (1 - e)), 3f)) g.DrawPath(pen, p);
         }
-        float t = Math.Max(0, Math.Min(1, (k - 0.25f) / 0.45f));
+        float t = Math.Max(0, Math.Min(1, (k - 0.18f) / 0.3f));
+        float fin = Math.Max(0, Math.Min(1, (k - 0.86f) / 0.14f));   // al final todo se funde a negro
         if (t <= 0) return;
         float cx = W / 2f, cy = Hh / 2f - 20;
         Ui.Glow(g, cx, cy, 260 * t, 260 * t, Ui.Ac, (int)(70 * t));
         Bitmap b2 = Portada(lanzando);
-        float sc = 0.85f + 0.15f * t;
+        float sc = 0.85f + 0.15f * t + 0.06f * (float)Math.Max(0, (k - 0.5f) / 0.5f);   // se sigue acercando despacio
         RectangleF pr = new RectangleF(cx - 105 * sc, cy - 140 * sc - (1 - t) * 20, 210 * sc, 280 * sc);
         if (b2 != null)
             using (GraphicsPath gp = Ui.Round(pr, 16))
@@ -955,7 +1072,17 @@ class Principal : Form
                 Ui.Borde(g, pr, 16, Ui.Al(Ui.Ac, 0.7f * t), 2f);
             }
         Ui.Txt(g, "Abriendo " + lanzando.Nombre + "…", Ui.F15, Ui.Al(Ui.Texto, t), new RectangleF(0, pr.Bottom + 22, W, 34), StringAlignment.Center);
-        Spinner(g, cx, pr.Bottom + 80, 9, Ui.Al(Ui.Ac, t), 2.4f);
+        // Barra que se llena hasta que el launcher se aparta.
+        RectangleF bar = new RectangleF(cx - 110, pr.Bottom + 74, 220, 4);
+        Ui.Fill(g, bar, 2, Color.FromArgb((int)(40 * t), 255, 255, 255));
+        float bk = Math.Max(0, Math.Min(1, (k - 0.2f) / 0.78f));
+        if (bk > 0.01f)
+        {
+            RectangleF bf = new RectangleF(bar.X, bar.Y, Math.Max(4, bar.Width * bk), bar.Height);
+            Ui.Glow(g, bf.Right, bf.Y + 2, 14, 8, Ui.Ac, (int)(160 * t));
+            Ui.Grad(g, bf, 2, Ui.Mix(Ui.Ac, Color.White, 0.3f), Ui.Ac, 0);
+        }
+        if (fin > 0) using (SolidBrush vb = new SolidBrush(Color.FromArgb((int)(255 * fin), 4, 6, 5))) g.FillRectangle(vb, 0, 0, W, Hh);
     }
 
     // Destello al terminar de instalar: anillo que se expande y chispas que salen disparadas.
@@ -1435,7 +1562,8 @@ class Principal : Form
         float cx = box.X + 16, cy = box.Y + 16;
         Ui.Txt(g, t.Nombre, Ui.F12b, compat ? Color.White : Ui.Gris, new RectangleF(cx, cy, Wc - 150, 26));
         // Estado
-        string est = !compat ? "NO COMPATIBLE" : tr != null ? "TRABAJANDO" : on ? "ACTIVO" : "APAGADO";
+        string soloJuego = string.IsNullOrEmpty(t.SoloExe) ? "" : System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(t.SoloExe.Split(';', ',')[0]), @"(?<=[a-z])(?=\d)", " ");
+        string est = !compat ? (soloJuego.Length > 0 ? "SOLO " + soloJuego.ToUpperInvariant() : "NO COMPATIBLE") : tr != null ? "TRABAJANDO" : on ? "ACTIVO" : "APAGADO";
         Color ec = !compat ? Ui.Gris : tr != null ? Ui.Amarillo : on ? Ui.Verde : Ui.Gris;
         float ew = Ui.Ancho(g, est, Ui.F7b) + 16;
         RectangleF er = new RectangleF(cx, cy + 28, ew, 18);
@@ -1484,7 +1612,11 @@ class Principal : Form
             g.Restore(s2);
             Z(new RectangleF(ob.X - 4, ob.Y, aw2 + 22, 28), "ob." + key, () => { if (abiertasOpc.Contains(t.Id)) abiertasOpc.Remove(t.Id); else abiertasOpc.Add(t.Id); });
         }
-        else if (!compat) Ui.Txt(g, "Solo para: " + t.SoloExe, Ui.F8, Ui.Gris, new RectangleF(ob.X, ob.Y, Wc - 32, 28));
+        else if (!compat)
+        {
+            string otra = Catalogo.Todas.Where(x => x.Id == "mfg").Select(x => x.Nombre).FirstOrDefault();
+            Ui.Txt(g, "Solo funciona en " + (soloJuego.Length > 0 ? soloJuego : t.SoloExe) + "." + (otra != null && t.Id != "mfg" ? " Aquí usa " + otra + " (abajo)." : ""), Ui.F8, Ui.Al(Ui.Texto, 0.75f), new RectangleF(ob.X, ob.Y, Wc - 32, 34), StringAlignment.Near, StringAlignment.Near, true);
+        }
 
         if (altoOpc > 1)
         {

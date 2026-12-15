@@ -247,54 +247,90 @@ static class Ui
         }
     }
 
-    // Icono de la app (dibujado: no hace falta ningún archivo).
+    // Icono de la app (dibujado: no hace falta ningún archivo). Placa oscura con una "N" inclinada en verde
+    // y dos copias suyas detrás, cada vez más tenues: los fotogramas extra de la generación de fotogramas.
     public static Bitmap Icono(int s, Color c)
     {
-        Bitmap b = new Bitmap(s, s, PixelFormat.Format32bppArgb);
+        Bitmap b = new Bitmap(s, s, PixelFormat.Format32bppPArgb);
         using (Graphics g = Graphics.FromImage(b))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             float k = s / 100f;
-            RectangleF r = new RectangleF(3 * k, 3 * k, 94 * k, 94 * k);
-            float rad = 24 * k;
-            // Placa oscura con un brillo verde que sale de abajo a la izquierda.
-            Grad(g, r, rad, Mix(c, Color.FromArgb(10, 16, 14), 0.82f), Color.FromArgb(5, 8, 7), 70);
-            using (GraphicsPath clip = Round(r, rad))
+            bool detalle = s >= 48;
+            RectangleF r = new RectangleF(4 * k, 4 * k, 92 * k, 92 * k);
+            float rad = 25 * k;
+            using (GraphicsPath placa = Round(r, rad))
             {
-                g.SetClip(clip);
-                if (s >= 32) Glow(g, 20 * k, 88 * k, 70 * k, 60 * k, c, 120);
-                if (s >= 32) Glow(g, 84 * k, 10 * k, 40 * k, 30 * k, Mix(c, Color.White, 0.3f), 40);
-                g.ResetClip();
-            }
-            Borde(g, r, rad, Al(c, 0.85f), Math.Max(1f, 2.6f * k));
-            if (s >= 48) Borde(g, new RectangleF(r.X + 4 * k, r.Y + 4 * k, r.Width - 8 * k, r.Height - 8 * k), rad - 4 * k, Al(Color.White, 0.08f), Math.Max(1f, 1f * k));
+                using (LinearGradientBrush lg = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Mix(Color.FromArgb(16, 26, 22), c, 0.16f), Color.FromArgb(4, 7, 6), 65f))
+                    g.FillPath(lg, placa);
 
-            // La "N": dos patas inclinadas y una diagonal en forma de rayo, en degradado verde.
-            PointF[] n = {
-                new PointF(22 * k, 76 * k), new PointF(31 * k, 24 * k), new PointF(45 * k, 24 * k), new PointF(58 * k, 52 * k),
-                new PointF(63 * k, 24 * k), new PointF(77 * k, 24 * k), new PointF(68 * k, 76 * k), new PointF(54 * k, 76 * k),
-                new PointF(41 * k, 48 * k), new PointF(36 * k, 76 * k) };
-            using (GraphicsPath p = new GraphicsPath())
-            {
-                p.AddPolygon(n);
-                if (s >= 32)
-                    using (GraphicsPath sh = new GraphicsPath())
+                g.SetClip(placa);
+                Glow(g, 52 * k, 52 * k, 46 * k, 46 * k, c, detalle ? 70 : 50);
+                if (detalle) Glow(g, 10 * k, 96 * k, 60 * k, 40 * k, c, 60);
+                // Brillo de cristal arriba.
+                if (detalle)
+                    using (LinearGradientBrush sh = new LinearGradientBrush(new RectangleF(0, r.Y, s, 46 * k), Color.FromArgb(26, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f))
+                    using (GraphicsPath arco = new GraphicsPath())
                     {
-                        sh.AddPolygon(n.Select(q => new PointF(q.X + 1.5f * k, q.Y + 2.5f * k)).ToArray());
-                        using (SolidBrush sb = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) g.FillPath(sb, sh);
+                        arco.AddEllipse(-30 * k, -62 * k, 160 * k, 104 * k);
+                        g.FillPath(sh, arco);
                     }
-                using (LinearGradientBrush lg = new LinearGradientBrush(new RectangleF(20 * k, 22 * k, 60 * k, 56 * k), Mix(c, Color.White, 0.55f), Mix(c, Color.Black, 0.1f), 90f))
-                    g.FillPath(lg, p);
-                if (s >= 48) using (Pen hp = new Pen(Al(Color.White, 0.55f), Math.Max(1f, 0.9f * k))) { hp.LineJoin = LineJoin.Round; g.DrawPath(hp, p); }
+
+                // La N y sus "fotogramas" detrás.
+                PointF[] n = {
+                    new PointF(27, 77), new PointF(37, 23), new PointF(51, 23), new PointF(63, 50),
+                    new PointF(68, 23), new PointF(82, 23), new PointF(72, 77), new PointF(58, 77),
+                    new PointF(46, 50), new PointF(41, 77) };
+                Func<float, PointF[]> mover = dx => n.Select(q => new PointF((q.X + dx) * k, q.Y * k)).ToArray();
+                float[] tras = { -15, -7.5f };
+                int[] alfa = { 45, 95 };
+                for (int i = 0; i < tras.Length; i++)
+                    using (GraphicsPath gp = new GraphicsPath())
+                    {
+                        gp.AddPolygon(mover(tras[i]));
+                        using (SolidBrush sb = new SolidBrush(Color.FromArgb(alfa[i], c))) g.FillPath(sb, gp);
+                    }
+                using (GraphicsPath gp = new GraphicsPath())
+                {
+                    gp.AddPolygon(mover(0));
+                    if (detalle)
+                        using (GraphicsPath som = new GraphicsPath())
+                        {
+                            som.AddPolygon(n.Select(q => new PointF((q.X + 1.2f) * k, (q.Y + 2f) * k)).ToArray());
+                            using (SolidBrush sb = new SolidBrush(Color.FromArgb(130, 0, 0, 0))) g.FillPath(sb, som);
+                        }
+                    using (LinearGradientBrush lg = new LinearGradientBrush(new RectangleF(0, 22 * k, s, 56 * k), Color.White, c, 90f))
+                    {
+                        lg.InterpolationColors = new ColorBlend
+                        {
+                            Colors = new[] { Mix(c, Color.White, 0.72f), Mix(c, Color.White, 0.25f), c, Mix(c, Color.Black, 0.18f) },
+                            Positions = new[] { 0f, 0.35f, 0.7f, 1f }
+                        };
+                        g.FillPath(lg, gp);
+                    }
+                }
+                g.ResetClip();
+
+                // Borde: más claro arriba, como luz que viene de arriba.
+                using (LinearGradientBrush bl = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Mix(c, Color.White, 0.35f), Color.FromArgb(120, c), 90f))
+                using (Pen pb = new Pen(bl, Math.Max(1f, 2.2f * k))) g.DrawPath(pb, placa);
+                if (detalle)
+                    using (GraphicsPath inn = Round(new RectangleF(r.X + 3.5f * k, r.Y + 3.5f * k, r.Width - 7 * k, r.Height - 7 * k), rad - 3.5f * k))
+                    using (Pen pi = new Pen(Color.FromArgb(22, 255, 255, 255), Math.Max(1f, 0.8f * k))) g.DrawPath(pi, inn);
             }
-            // Tres rayas de velocidad (los fotogramas extra) a la izquierda de la N.
-            using (Pen sp = new Pen(Al(c, 0.9f), Math.Max(1.2f, 3.2f * k)))
+
+            // Destello de cuatro puntas arriba a la derecha.
+            if (detalle)
             {
-                sp.StartCap = sp.EndCap = LineCap.Round;
-                g.DrawLine(sp, 12 * k, 40 * k, 22 * k, 40 * k);
-                g.DrawLine(sp, 9 * k, 50 * k, 20 * k, 50 * k);
-                g.DrawLine(sp, 12 * k, 60 * k, 18 * k, 60 * k);
+                float cx = 80 * k, cy = 19 * k, l = 7 * k, w = 1.6f * k;
+                Glow(g, cx, cy, 9 * k, 9 * k, Mix(c, Color.White, 0.5f), 150);
+                using (GraphicsPath st = new GraphicsPath())
+                {
+                    st.AddPolygon(new[] { new PointF(cx, cy - l), new PointF(cx + w, cy - w), new PointF(cx + l, cy), new PointF(cx + w, cy + w), new PointF(cx, cy + l), new PointF(cx - w, cy + w), new PointF(cx - l, cy), new PointF(cx - w, cy - w) });
+                    g.FillPath(Brushes.White, st);
+                }
             }
         }
         return b;
