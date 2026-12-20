@@ -87,6 +87,22 @@ class Principal : Form
         tm.Start();
         Shown += (s, e) => IniciarVsync();
         Shown += (s, e) => { try { Pantalla.Iniciar(); } catch { } };
+        // (1.0.27) Tecla del menú encima del juego (Insert de serie), solo con un juego que admite «por encima» delante.
+        Shown += (s, e) =>
+        {
+            try
+            {
+                Encima.JuegoDe = nombre =>
+                {
+                    if (string.IsNullOrEmpty(nombre)) return null;
+                    foreach (Juego j in Datos.D.Juegos.ToList())
+                        if (Pantalla.Admite(j) && string.Equals(Path.GetFileNameWithoutExtension(j.Exe ?? ""), nombre, StringComparison.OrdinalIgnoreCase)) return j;
+                    return null;
+                };
+                Encima.Iniciar();
+            }
+            catch { }
+        };
         // (1.0.20) DLSS 5 por encima (UniShade dentro): si estaba encendido, se vuelve a encender solo.
         Shown += (s, e) => { try { Unishade.Cargar(); if (Unishade.Encendido) EncenderDlss5(true); } catch { } };
         // (1.0.23) DLSS 5 en toda la pantalla (motor de LIVE FLOW): si estaba puesto, se vuelve a poner.
@@ -98,6 +114,12 @@ class Principal : Form
         KeyDown += (s, e) =>
         {
             // (1.0.25) Esc y F11 los usa NVIDIA MANAGER: sin esto, la caja de búsqueda con el foco hacía el «ding» de error de Windows.
+            if (esperaTecla)
+            {
+                esperaTecla = false; e.Handled = true; e.SuppressKeyPress = true;
+                if (e.KeyCode != Keys.Escape) { Encima.Tecla = (int)e.KeyCode; Encima.Guardar(); ToastAdd("Tecla del menú: " + Encima.NombreTecla(Encima.Tecla) + ".", Ui.Ac); Sonido.Clic(); }
+                Despertar(); return;
+            }
             if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F11 || e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; }
             if (e.KeyCode == Keys.F11) { PantallaCompleta(); return; }
             if (e.KeyCode == Keys.Escape && completa && dialogo == "" && !popMas && abierto == null) { PantallaCompleta(); return; }
@@ -483,7 +505,7 @@ class Principal : Form
         mejor = (mejor ?? "Gráfica").Replace("NVIDIA ", "").Replace("GeForce ", "").Replace("(R)", "").Replace("(TM)", "").Trim();
         return grafica = mejor;
     }
-    int fpsCuenta, fpsVistos; double fpsDesde; float finPestañas;
+    int fpsCuenta, fpsVistos; double fpsDesde; float finPestañas; bool esperaTecla;
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -1746,13 +1768,13 @@ class Principal : Form
         if (Pantalla.Admite(j))
         {
             int pm = Pantalla.ModoDe(j);
-            RectangleF pr2 = new RectangleF(L, y, Wc, 250);
+            RectangleF pr2 = new RectangleF(L, y, Wc, 102 + 14 + 9 * 38 + 24);
             Ui.Fill(g, pr2, 12, Ui.Al(Color.White, 0.035f));
             Ui.Borde(g, pr2, 12, Ui.Al(pm > 0 ? Ui.Ac : Color.White, pm > 0 ? 0.5f : 0.1f));
             Ui.Txt(g, blind != null ? "Por encima de la pantalla · juego online" : "Por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
-            Ui.Txt(g, (blind != null ? "En juegos online solo sale esta opción: no se mete nada en sus archivos. " : Pantalla.EsMinecraft(j) ? "En Minecraft (Java va en OpenGL y Bedrock es de la tienda) esto y UniShade son lo que funciona. " : "") + "Captura la imagen de " + j.Nombre + " y la enseña encima con más nitidez o agrandada, sin tocar ni leer el juego: sin riesgo de baneo. No es DLSS 5 de verdad (el juego no da lo que necesita) y añade algo de retraso. " + Pantalla.ModosDesc[pm], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 66), StringAlignment.Near, StringAlignment.Near, true);
+            Ui.Txt(g, (blind != null ? "En juegos online solo sale esta opción: no se mete nada en sus archivos. " : Pantalla.EsMinecraft(j) ? "En Minecraft (Java va en OpenGL y Bedrock es de la tienda) esto y UniShade son lo que funciona. " : "") + "Captura la imagen de " + j.Nombre + " y la enseña encima con más nitidez o agrandada, sin tocar ni leer el juego: sin riesgo de baneo. No es DLSS 5 de verdad (el juego no da lo que necesita) y añade algo de retraso. " + Pantalla.ModosDesc[pm], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 84), StringAlignment.Near, StringAlignment.Near, true);
             Juego jj = j;
-            float fy = pr2.Y + 102, lx = pr2.X + 14, cx0 = pr2.X + 110, anchoB = pr2.Right - 14 - cx0;
+            float fy = pr2.Y + 116, lx = pr2.X + 14, cx0 = pr2.X + 110, anchoB = pr2.Right - 14 - cx0;
             Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
             {
                 Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 96, 30), StringAlignment.Near, StringAlignment.Center);
@@ -1767,8 +1789,17 @@ class Principal : Form
             string[] ints = Pantalla.Intensidades.Select(v => v + " %").ToArray();
             FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "enci" + jj.Id, Pantalla.Intensidad, 1, 100, k => Pantalla.Poner(jj, Math.Max(1, pm), k, Pasadas())); fy += 38;
             fila("Pasadas", new[] { "1", "2", "3" }, Pasadas() - 1, k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidad, k + 1), "encp");
+            // (1.0.27) Más ajustes y la tecla del menú encima del juego.
+            fila("Estilo", Encima.Estilos, Encima.Estilo, k => { Encima.Estilo = k; Encima.Guardar(); }, "ence");
+            FilaBarra(g, lx, cx0, anchoB, fy, "Contraste", "encc", Encima.Contraste, 0, 50, k => { Encima.Contraste = k; Encima.Guardar(); }); fy += 38;
+            FilaBarra(g, lx, cx0, anchoB, fy, "Saturación", "encs", Encima.Saturacion, 0, 200, k => { Encima.Saturacion = k; Encima.Guardar(); }); fy += 38;
+            fila("FPS máx.", Encima.Fps.Select(v => v + " FPS").ToArray(), Encima.FpsSel, k => { Encima.FpsSel = k; Encima.Guardar(); }, "encf");
+            Ui.Txt(g, "TECLA DEL MENÚ", Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 96, 30), StringAlignment.Near, StringAlignment.Center);
+            Boton(g, new RectangleF(cx0, fy, 220, 30), "enctecla", esperaTecla ? "Pulsa una tecla… (Esc: cancelar)" : Encima.NombreTecla(Encima.Tecla) + "  ·  cambiar", () => { esperaTecla = !esperaTecla; Despertar(); }, esperaTecla);
+            Ui.Txt(g, "Con el juego delante, pulsa la tecla para abrir el menú encima del juego.", Ui.F8, Ui.Gris, new RectangleF(cx0 + 232, fy, anchoB - 232, 30), StringAlignment.Near, StringAlignment.Center);
+            fy += 38;
             if (pm > 0 && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, pr2.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
-            y += 262;
+            y += pr2.Height + 12;
             y = CajaUnishade(g, j, L, y, Wc);
         }        string anti = blind != null ? null : Anti(j);
         if (anti != null)

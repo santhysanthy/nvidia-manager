@@ -11,7 +11,7 @@ using System.Threading;
 // señal «Local\SuperMotionEngineStop». No se sube ni se copia nada de DLSS 5 MANAGER: se usa donde está.
 static class Liveflow
 {
-    public static readonly string[] Estilos = { "Natural", "Cine" };
+    public static readonly string[] Estilos = { "Natural", "Cinemático" };
     static readonly int[] EstiloVal = { 0, 2 };
     public static readonly int[] Intens = { 50, 100, 150, 199 };
     public static readonly int[] Escalas = { 50, 75, 100 };

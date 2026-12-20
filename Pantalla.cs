@@ -196,6 +196,7 @@ static class Pantalla
                     using (Graphics g = Graphics.FromImage(dc)) g.CopyFromScreen(sb.Location, Point.Empty, sb.Size, CopyPixelOperation.SourceCopy);
                     float kd = DirIntensidad / 100f;
                     for (int i = 0; i < DirPasadas + (DirModo == 2 ? 1 : 0); i++) Nitidez(dc, kd); // «fuerte»: una pasada más
+                    Encima.Aplicar(dc);
                     Rectangle dd = sb;
                     EnUi(() =>
                     {
@@ -207,7 +208,7 @@ static class Pantalla
                     });
                     cuadros++;
                     if (t0 - ultimo >= 1) { Estado = "Directo · " + Math.Round(cuadros / (t0 - ultimo)) + " FPS · " + sb.Width + "×" + sb.Height; cuadros = 0; ultimo = t0; }
-                    double dtd = sw.Elapsed.TotalSeconds - t0; int fd = (int)((1.0 / 60 - dtd) * 1000);
+                    double dtd = sw.Elapsed.TotalSeconds - t0; int fd = (int)((Encima.Intervalo - dtd) * 1000);
                     if (fd > 0) Thread.Sleep(fd);
                     continue;
                 }
@@ -245,6 +246,7 @@ static class Pantalla
                     cap.Dispose();
                 }
                 for (int i = 0; i < Pasadas; i++) Nitidez(fin, Intensidad / 100f);
+                Encima.Aplicar(fin);   // (1.0.27) estilo, contraste, saturación y brillo
                 Rectangle donde = dst;
                 EnUi(() =>
                 {
@@ -259,7 +261,7 @@ static class Pantalla
             }
             catch (Exception ex) { Estado = "Error: " + ex.Message; Thread.Sleep(500); }
             double dt = sw.Elapsed.TotalSeconds - t0;
-            int falta = (int)((1.0 / 60 - dt) * 1000);
+            int falta = (int)((Encima.Intervalo - dt) * 1000);   // (1.0.27) FPS máx. elegido (menos FPS = menos procesador)
             if (falta > 0) Thread.Sleep(falta);
         }
         EnUi(() => { if (capa != null) capa.Hide(); });
