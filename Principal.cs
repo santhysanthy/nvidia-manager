@@ -276,6 +276,30 @@ class Principal : Form
         }
     }
     static int Pasadas() { return Pantalla.Pasadas; }
+    // (1.0.18) Selector de una pieza (como «Modo de instalación»): la pastilla de color se desliza a la opción elegida.
+    void Segmentado(Graphics g, RectangleF seg, string id, string[] ops, int sel, Action<int> poner)
+    {
+        Ui.Fill(g, seg, seg.Height / 2, Ui.Al(Color.Black, 0.35f));
+        Ui.Borde(g, seg, seg.Height / 2, Ui.Al(Color.White, 0.06f), 1f);
+        float segW = (seg.Width - 4) / ops.Length;
+        float ix = A("seg." + id, Math.Max(0, sel), 14);
+        if (sel >= 0)
+        {
+            RectangleF pr = new RectangleF(seg.X + 2 + ix * segW, seg.Y + 2, segW, seg.Height - 4);
+            Ui.Glow(g, pr.X + pr.Width / 2, pr.Y + pr.Height / 2, pr.Width * 0.6f, pr.Height, Ui.Ac, 50);
+            Ui.Grad(g, pr, pr.Height / 2, Ui.Mix(Ui.Ac, Color.White, 0.1f), Ui.Mix(Ui.Ac, Color.Black, 0.3f), 90);
+        }
+        for (int i = 0; i < ops.Length; i++)
+        {
+            RectangleF sr = new RectangleF(seg.X + 2 + i * segW, seg.Y, segW, seg.Height);
+            float s = sel < 0 ? 0 : Math.Max(0, 1 - Math.Abs(ix - i));
+            float hh = H("seg." + id + i);
+            if (hh > 0.01f && i != sel) Ui.Fill(g, RectangleF.Inflate(sr, -3, -4), (sr.Height - 8) / 2, Ui.Al(Color.White, 0.05f * hh));
+            Ui.Txt(g, ops[i], segW < 100 ? Ui.F8b : Ui.F9b, Ui.Mix(Ui.Mix(Ui.Gris, Color.White, hh), Color.FromArgb(8, 16, 12), s), sr, StringAlignment.Center);
+            int k = i;
+            Z(sr, "seg." + id + i, () => { if (k != sel) { poner(k); Despertar(); } });
+        }
+    }
     readonly List<float[]> ondas = new List<float[]>(); // x, y, avance 0..1, tamaño
     void DibujarOndas(Graphics g)
     {
@@ -1621,7 +1645,7 @@ class Principal : Form
         if (Pantalla.Admite(j))
         {
             int pm = Pantalla.ModoDe(j);
-            RectangleF pr2 = new RectangleF(L, y, Wc, 240);
+            RectangleF pr2 = new RectangleF(L, y, Wc, 250);
             Ui.Fill(g, pr2, 12, Ui.Al(Color.White, 0.035f));
             Ui.Borde(g, pr2, 12, Ui.Al(pm > 0 ? Ui.Ac : Color.White, pm > 0 ? 0.5f : 0.1f));
             Ui.Txt(g, blind != null ? "Por encima de la pantalla · juego online" : "Por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
@@ -1630,14 +1654,9 @@ class Principal : Form
             float fy = pr2.Y + 102, lx = pr2.X + 14, cx0 = pr2.X + 110, anchoB = pr2.Right - 14 - cx0;
             Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
             {
-                Ui.Txt(g, titulo, Ui.F9b, Ui.Texto, new RectangleF(lx, fy, 96, 28), StringAlignment.Near, StringAlignment.Center);
-                float bw = (anchoB - 6 * (ops.Length - 1)) / ops.Length;
-                for (int i = 0; i < ops.Length; i++)
-                {
-                    int k = i;
-                    Boton(g, new RectangleF(cx0 + i * (bw + 6), fy, bw, 28), pre + i, ops[i], () => { poner(k); Despertar(); }, k == sel);
-                }
-                fy += 36;
+                Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 96, 30), StringAlignment.Near, StringAlignment.Center);
+                Segmentado(g, new RectangleF(cx0, fy, anchoB, 30), pre + jj.Id, ops, sel, poner);
+                fy += 38;
             };
             fila("Modo", Pantalla.Modos, pm, k =>
             {
@@ -1648,7 +1667,8 @@ class Principal : Form
             fila("Intensidad", ints, Array.IndexOf(Pantalla.Intensidades, Pantalla.Intensidad), k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidades[k], Pasadas()), "enci");
             fila("Pasadas", new[] { "1", "2", "3" }, Pasadas() - 1, k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidad, k + 1), "encp");
             if (pm > 0 && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, pr2.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
-            y += 252;
+            y += 262;
+            y = CajaUnishade(g, j, L, y, Wc);
         }        string anti = blind != null ? null : Anti(j);
         if (anti != null)
         {
@@ -2199,6 +2219,37 @@ class Principal : Form
 
     static readonly string[] Paleta = { "#2EE59D", "#76B900", "#3CB4FF", "#8A7CFF", "#FF46AA", "#FF7A1A", "#FFD23C", "#FF4D5E", "#E8F0EE" };
 
+    // (1.0.18) DLSS 5 de verdad por encima del juego con UniShade (OMouta/Unishade, MIT): copia la ventana del juego y la
+    // vuelve a dibujar encima con efectos de ReShade y su complemento DLSS5, sin meter nada en el juego.
+    bool bajandoUs;
+    float CajaUnishade(Graphics g, Juego j, float L, float y, float Wc)
+    {
+        string us = Locales.Unishade();
+        RectangleF a = new RectangleF(L, y, Wc, 128);
+        Ui.Fill(g, a, 12, Ui.Al(Ui.Ac, 0.07f)); Ui.Borde(g, a, 12, Ui.Al(Ui.Ac, 0.4f));
+        Ui.Txt(g, "DLSS 5 por encima · UniShade", Ui.F12b, Color.White, new RectangleF(a.X + 14, a.Y + 8, a.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+        Ui.Txt(g, "UniShade copia la ventana de " + j.Nombre + " y la dibuja encima con ReShade y su complemento DLSS5 (el modelo de DLSS 5 de verdad, en tarjetas RTX), sin instalar nada en el juego. " +
+            (us != null ? "En UniShade: elige el juego, pulsa Inicio dentro y añade el complemento DLSS5." : "Se baja de su GitHub (comprobado con su SHA-256) y se abre su instalador."),
+            Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 52), StringAlignment.Near, StringAlignment.Near, true);
+        Boton(g, new RectangleF(a.X + 14, a.Bottom - 38, 240, 28), "usbtn", bajandoUs ? "Bajando UniShade…" : us != null ? "Abrir UniShade" : "Instalar UniShade", () =>
+        {
+            if (bajandoUs) return;
+            if (us != null) { try { Process.Start(new ProcessStartInfo(us) { WorkingDirectory = Path.GetDirectoryName(us), UseShellExecute = true }); ToastAdd("Abriendo UniShade.", Ui.Ac); } catch (Exception ex) { ToastAdd("No se pudo abrir UniShade: " + ex.Message, Ui.Rojo); } return; }
+            bajandoUs = true;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    string setup = Locales.BajarUnishade();
+                    UI(() => { bajandoUs = false; ToastAdd("Abriendo el instalador de UniShade (si Windows avisa: Más información → Ejecutar de todas formas).", Ui.Ac, 9); Despertar(); });
+                    Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true });
+                }
+                catch (Exception ex) { UI(() => { bajandoUs = false; ToastAdd("No se pudo bajar UniShade: " + ex.Message, Ui.Rojo); Sonido.Error(); Despertar(); }); }
+            });
+        }, true, null, null, !bajandoUs);
+        return y + 140;
+    }
+
     // (1.0.17) DIRECTO: por encima de toda la pantalla.
     void PaginaDirecto(Graphics g, int W, int Hh)
     {
@@ -2229,10 +2280,9 @@ class Principal : Form
         float fy = b.Y + 74, lx = b.X + 14, cx0 = b.X + 110, anchoB = b.Right - 14 - cx0;
         Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
         {
-            Ui.Txt(g, titulo, Ui.F9b, Ui.Texto, new RectangleF(lx, fy, 96, 28), StringAlignment.Near, StringAlignment.Center);
-            float bw = (anchoB - 6 * (ops.Length - 1)) / ops.Length;
-            for (int i = 0; i < ops.Length; i++) { int k = i; Boton(g, new RectangleF(cx0 + i * (bw + 6), fy, bw, 28), pre + i, ops[i], () => { poner(k); Despertar(); }, k == sel); }
-            fy += 36;
+            Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 96, 30), StringAlignment.Near, StringAlignment.Center);
+            Segmentado(g, new RectangleF(cx0, fy, anchoB, 30), pre, ops, sel, poner);
+            fy += 38;
         };
         int dm = Pantalla.Directo ? Pantalla.DirModo : 0;
         fila("Modo", Pantalla.DirModos, dm, k => { Pantalla.PonerDirecto(k, Pantalla.DirIntensidad, Pantalla.DirPasadas); ToastAdd(k == 0 ? "Directo apagado." : "Directo: «" + Pantalla.DirModos[k] + "» a toda la pantalla.", Ui.Ac); }, "dirm");

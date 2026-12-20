@@ -384,6 +384,24 @@ static class Locales
         return null;
     }
 
+    // (1.0.18) UniShade (OMouta/Unishade): dónde está y su instalador oficial (SHA-256 fijo).
+    public static string Unishade()
+    {
+        string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach (string c in new[] { Path.Combine(la, @"Programs\Unishade\Unishade.exe"), Path.Combine(la, @"Unishade\Unishade.exe"),
+                                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Unishade\Unishade.exe") })
+            if (File.Exists(c)) return c;
+        return null;
+    }
+    const string UsUrl = "https://github.com/OMouta/Unishade/releases/download/v0.6.4/Unishade-Setup-0.6.4.exe";
+    const string UsSha = "32e13d4d17a65cac67edbc0dab0081cdf3863d5c0e703338b87f98ef015209e3";
+    public static string BajarUnishade()
+    {
+        string f = Path.Combine(App.Descargas, "Unishade-Setup-0.6.4.exe");
+        if (!File.Exists(f) || !Red.Sha256(f).Equals(UsSha, StringComparison.OrdinalIgnoreCase)) Red.Bajar(UsUrl, f, UsSha, null);
+        return f;
+    }
+
     // El instalador de ReShade con complementos (ReShade_Setup_x.y.z_Addon.exe) que tengas descargado de reshade.me.
     public static string InstaladorReShade()
     {
