@@ -82,7 +82,15 @@ static class Pantalla
         if (j == null) return false;
         if (Instalador.Blindado(j) != null) return true;
         string n = (Path.GetFileNameWithoutExtension(j.Exe ?? "") + " " + (j.Nombre ?? "")).ToLowerInvariant();
-        return n.Contains("roblox") || n.Contains("rocketleague") || n.Contains("rocket league") || n.Contains("fortnite");
+        return n.Contains("roblox") || n.Contains("rocketleague") || n.Contains("rocket league") || n.Contains("fortnite") || EsMinecraft(j);
+    }
+    // (1.0.19) Minecraft: Java va en OpenGL (OptiScaler y RenoDX no sirven) y Bedrock es una app protegida de la tienda:
+    // por encima de la pantalla (y UniShade) es lo que funciona en los dos. Sus otras opciones siguen saliendo.
+    public static bool EsMinecraft(Juego j)
+    {
+        if (j == null) return false;
+        string n = (Path.GetFileNameWithoutExtension(j.Exe ?? "") + " " + (j.Nombre ?? "")).ToLowerInvariant();
+        return n.Contains("minecraft") || n.Contains("javaw") || n.Contains("prismlauncher") || n.Contains("tlauncher") || n.Contains("lunarclient") || n.Contains("badlion");
     }
 
     // ---------- la ventana de encima ----------
@@ -162,6 +170,9 @@ static class Pantalla
         if (Proceso.Length > 0) ns.Add(Proceso);
         if (Proceso.StartsWith("Fortnite", StringComparison.OrdinalIgnoreCase)) ns.AddRange(new[] { "FortniteClient-Win64-Shipping", "FortniteClient-Win64-Shipping_EAC_EOS" });
         if (Proceso.StartsWith("Roblox", StringComparison.OrdinalIgnoreCase)) ns.AddRange(new[] { "RobloxPlayerBeta", "RobloxPlayer" });
+        string pl = Proceso.ToLowerInvariant();
+        if (pl.Contains("minecraft") || pl.Contains("launcher") || pl.Contains("lunar") || pl.Contains("badlion") || pl == "javaw" || pl == "java")
+            ns.AddRange(new[] { "Minecraft.Windows", "javaw", "java", "Lunar Client", "Badlion Client" }); // la ventana del juego es de Java o de Bedrock, no del launcher
         foreach (string n in ns)
             foreach (Process p in Process.GetProcessesByName(n))
                 try { if (p.MainWindowHandle != IntPtr.Zero) return p.MainWindowHandle; } catch { } finally { p.Dispose(); }

@@ -1649,7 +1649,7 @@ class Principal : Form
             Ui.Fill(g, pr2, 12, Ui.Al(Color.White, 0.035f));
             Ui.Borde(g, pr2, 12, Ui.Al(pm > 0 ? Ui.Ac : Color.White, pm > 0 ? 0.5f : 0.1f));
             Ui.Txt(g, blind != null ? "Por encima de la pantalla · juego online" : "Por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
-            Ui.Txt(g, (blind != null ? "En juegos online solo sale esta opción: no se mete nada en sus archivos. " : "") + "Captura la imagen de " + j.Nombre + " y la enseña encima con más nitidez o agrandada, sin tocar ni leer el juego: sin riesgo de baneo. No es DLSS 5 de verdad (el juego no da lo que necesita) y añade algo de retraso. " + Pantalla.ModosDesc[pm], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 66), StringAlignment.Near, StringAlignment.Near, true);
+            Ui.Txt(g, (blind != null ? "En juegos online solo sale esta opción: no se mete nada en sus archivos. " : Pantalla.EsMinecraft(j) ? "En Minecraft (Java va en OpenGL y Bedrock es de la tienda) esto y UniShade son lo que funciona. " : "") + "Captura la imagen de " + j.Nombre + " y la enseña encima con más nitidez o agrandada, sin tocar ni leer el juego: sin riesgo de baneo. No es DLSS 5 de verdad (el juego no da lo que necesita) y añade algo de retraso. " + Pantalla.ModosDesc[pm], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 66), StringAlignment.Near, StringAlignment.Near, true);
             Juego jj = j;
             float fy = pr2.Y + 102, lx = pr2.X + 14, cx0 = pr2.X + 110, anchoB = pr2.Right - 14 - cx0;
             Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
