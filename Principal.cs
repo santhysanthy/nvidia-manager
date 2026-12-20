@@ -1793,7 +1793,7 @@ class Principal : Form
             fila("Estilo", Encima.Estilos, Encima.Estilo, k => { Encima.Estilo = k; Encima.Guardar(); }, "ence");
             FilaBarra(g, lx, cx0, anchoB, fy, "Contraste", "encc", Encima.Contraste, 0, 50, k => { Encima.Contraste = k; Encima.Guardar(); }); fy += 38;
             FilaBarra(g, lx, cx0, anchoB, fy, "Saturación", "encs", Encima.Saturacion, 0, 200, k => { Encima.Saturacion = k; Encima.Guardar(); }); fy += 38;
-            fila("FPS máx.", Encima.Fps.Select(v => v + " FPS").ToArray(), Encima.FpsSel, k => { Encima.FpsSel = k; Encima.Guardar(); }, "encf");
+            fila("FPS máx.", Encima.FpsNombres, Encima.FpsSel, k => { Encima.FpsSel = k; Encima.Guardar(); }, "encf");
             Ui.Txt(g, "TECLA DEL MENÚ", Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 96, 30), StringAlignment.Near, StringAlignment.Center);
             Boton(g, new RectangleF(cx0, fy, 220, 30), "enctecla", esperaTecla ? "Pulsa una tecla… (Esc: cancelar)" : Encima.NombreTecla(Encima.Tecla) + "  ·  cambiar", () => { esperaTecla = !esperaTecla; Despertar(); }, esperaTecla);
             Ui.Txt(g, "Con el juego delante, pulsa la tecla para abrir el menú encima del juego.", Ui.F8, Ui.Gris, new RectangleF(cx0 + 232, fy, anchoB - 232, 30), StringAlignment.Near, StringAlignment.Center);

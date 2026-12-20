@@ -16,7 +16,8 @@ using System.Windows.Forms;
 static class Encima
 {
     public static readonly string[] Estilos = { "Normal", "Natural", "Cinemático" };
-    public static readonly int[] Fps = { 30, 60, 120, 144 };
+    public static readonly int[] Fps = { 30, 60, 120, 144, 0 };   // 0 = ilimitado (1.0.28)
+    public static string[] FpsNombres { get { return Fps.Select(f => f == 0 ? "Ilimitado" : f + " FPS").ToArray(); } }
     public static int Estilo, Contraste, Saturacion = 100, Brillo, FpsSel = 1, Tecla = (int)Keys.Insert;
     static readonly string Archivo = Path.Combine(App.Cache, "encima2.txt");
     static bool cargado;
@@ -28,7 +29,7 @@ static class Encima
         {
             int[] v = File.ReadAllText(Archivo).Split(';').Select(int.Parse).ToArray();
             Estilo = Math.Max(0, Math.Min(2, v[0])); Contraste = Math.Max(0, Math.Min(50, v[1])); Saturacion = Math.Max(0, Math.Min(200, v[2]));
-            Brillo = Math.Max(-50, Math.Min(50, v[3])); FpsSel = Math.Max(0, Math.Min(3, v[4])); if (v[5] > 0) Tecla = v[5];
+            Brillo = Math.Max(-50, Math.Min(50, v[3])); FpsSel = Math.Max(0, Math.Min(Fps.Length - 1, v[4])); if (v[5] > 0) Tecla = v[5];
         }
         catch { }
     }
@@ -43,7 +44,7 @@ static class Encima
         switch (t) { case Keys.Insert: return "Insert"; case Keys.Home: return "Inicio"; case Keys.End: return "Fin"; case Keys.PageUp: return "Re Pág"; case Keys.PageDown: return "Av Pág"; case Keys.Delete: return "Supr"; }
         return t.ToString();
     }
-    public static double Intervalo { get { return 1.0 / Fps[Math.Max(0, Math.Min(3, FpsSel))]; } }
+    public static double Intervalo { get { int f = Fps[Math.Max(0, Math.Min(Fps.Length - 1, FpsSel))]; return f == 0 ? 0 : 1.0 / f; } }
 
     // ---------- color: estilo, contraste, saturación y brillo ----------
     static byte[][] tablas; static float satTabla;
@@ -205,7 +206,7 @@ sealed class MenuEncima : Form
         Barra(g, ref y, lx, cx, an, "Contraste", Encima.Contraste, 0, 50, "%", v => { Encima.Contraste = v; Encima.Guardar(); });
         Barra(g, ref y, lx, cx, an, "Saturación", Encima.Saturacion, 0, 200, "%", v => { Encima.Saturacion = v; Encima.Guardar(); });
         Barra(g, ref y, lx, cx, an, "Brillo", Encima.Brillo, -50, 50, "", v => { Encima.Brillo = v; Encima.Guardar(); });
-        Seg(g, ref y, lx, cx, an, "FPS máx.", Encima.Fps.Select(f => f + " FPS").ToArray(), Encima.FpsSel, k => { Encima.FpsSel = k; Encima.Guardar(); });
+        Seg(g, ref y, lx, cx, an, "FPS máx.", Encima.FpsNombres, Encima.FpsSel, k => { Encima.FpsSel = k; Encima.Guardar(); });
         // DLSS 5 de verdad por encima (UniShade): en Roblox es lo que más se nota.
         Seg(g, ref y, lx, cx, an, "DLSS 5", new[] { "Apagado", Unishade.Preparando ? "Instalando…" : "Encendido (UniShade)" }, Unishade.Encendido ? 1 : 0, k =>
         {
