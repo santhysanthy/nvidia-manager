@@ -76,8 +76,24 @@ static class Unishade
         if (!Listo()) Preparar();
         Guardar();
         if (Activo()) return;
+        CerrarOtras();
         Process.Start(new ProcessStartInfo(Exe, "--minimized") { WorkingDirectory = Dir, UseShellExecute = false }); // siempre escondido: solo se ve el filtro encima del juego
         Estado = "Activo · DLSS 5 se pone solo al abrir el juego (Inicio abre su menú)";
+    }
+
+    // UniShade 0.6.4 solo deja uno abierto a la vez (mutex «RobloxShadeHost»): si hay otro (por ejemplo uno instalado
+    // aparte), el nuestro le enseña su ventana y se cierra. Por eso se cierra el otro antes.
+    static void CerrarOtras()
+    {
+        foreach (Process p in Process.GetProcessesByName("Unishade"))
+            try
+            {
+                string ruta = ""; try { ruta = p.MainModule.FileName; } catch { }
+                if (string.Equals(ruta, Exe, StringComparison.OrdinalIgnoreCase)) continue;
+                p.Kill(); p.WaitForExit(5000);
+            }
+            catch { }
+            finally { p.Dispose(); }
     }
 
     public static void Apagar()
