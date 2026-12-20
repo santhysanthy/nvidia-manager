@@ -99,7 +99,7 @@ static class Unishade
     public static void Apagar()
     {
         foreach (Process p in Process.GetProcessesByName("Unishade"))
-            try { if (string.Equals(p.MainModule.FileName, Exe, StringComparison.OrdinalIgnoreCase)) { p.CloseMainWindow(); if (!p.WaitForExit(3000)) p.Kill(); } } catch { } finally { p.Dispose(); }
+            try { if (string.Equals(p.MainModule.FileName, Exe, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(1500); } } catch { } finally { p.Dispose(); }   // (1.0.26) sin esperar 3 s
         Estado = "";
     }
     // ===== Ajustes que se ven en NVIDIA MANAGER (se guardan en unishade.txt y se escriben en los archivos de UniShade) =====
@@ -170,11 +170,18 @@ static class Unishade
     }
 
     // Cambiar un ajuste con UniShade encendido: se guarda y se reinicia en segundo plano para que lo coja.
+    static int turno; static readonly object cerrojo = new object();
     public static void Aplicar()
     {
         Guardar();
         if (!Encendido) return;
-        System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { if (Activo()) { Apagar(); Encender(); } } catch { } });
+        int mio = System.Threading.Interlocked.Increment(ref turno);
+        System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+        {
+            System.Threading.Thread.Sleep(120);
+            if (mio != turno) return;   // (1.0.26) varios cambios seguidos: un solo reinicio
+            lock (cerrojo) { if (mio != turno) return; try { if (Activo()) { Apagar(); Encender(); } } catch { } }
+        });
     }
 
     // INI mínimo que conserva lo que UniShade ya haya escrito.

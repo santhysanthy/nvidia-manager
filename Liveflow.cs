@@ -121,14 +121,28 @@ static class Liveflow
     {
         try { using (var ev = EventWaitHandle.OpenExisting(@"Local\SuperMotionEngineStop")) ev.Set(); } catch { }
         Process p = proc; proc = null;
-        if (p != null) try { if (!p.WaitForExit(4000)) p.Kill(); } catch { }
+        // (1.0.26) Antes se esperaba hasta 4 s a que soltara todo; ahora 0,6 s y, si no, se cierra (Windows libera la tarjeta).
+        if (p != null) try { if (!p.WaitForExit(600)) { p.Kill(); p.WaitForExit(1500); } } catch { }
         Estado = "";
     }
 
     // Cambiar un ajuste con el motor puesto: se guarda y se vuelve a arrancar en segundo plano.
+    // (1.0.26) Varios cambios seguidos se juntan en un solo arranque (el último), y nunca dos a la vez.
+    static int turno; static readonly object cerrojo = new object();
     public static void Aplicar(Action<Exception> mal)
     {
         Guardar();
-        ThreadPool.QueueUserWorkItem(_ => { try { if (Encendido || Mfg > 0) Encender(); else Parar(); } catch (Exception ex) { if (mal != null) mal(ex); } });
+        int mio = Interlocked.Increment(ref turno);
+        Estado = Encendido || Mfg > 0 ? "Aplicando…" : "";
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            Thread.Sleep(120);
+            if (mio != turno) return;
+            lock (cerrojo)
+            {
+                if (mio != turno) return;
+                try { if (Encendido || Mfg > 0) Encender(); else Parar(); } catch (Exception ex) { if (mal != null) mal(ex); }
+            }
+        });
     }
 }
