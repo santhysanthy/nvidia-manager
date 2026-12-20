@@ -1580,10 +1580,10 @@ class Principal : Form
         string blind = Instalador.Blindado(j);
         if (blind != null)
         {
-            RectangleF wr = new RectangleF(L, y, Wc, 62);
+            RectangleF wr = new RectangleF(L, y, Wc, 66);
             Ui.Fill(g, wr, 10, Ui.Al(Ui.Verde, 0.1f));
             Ui.Borde(g, wr, 10, Ui.Al(Ui.Verde, 0.45f));
-            Ui.Txt(g, "🛡  Modo seguro para " + blind + ": aquí no se mete ningún archivo en el juego (su antitrampas banea por eso). Usa Multi Frame Generation: DLSS más nuevo y Smooth Motion por el driver NVIDIA, sin riesgo de baneo.", Ui.F9, Ui.Verde, new RectangleF(wr.X + 12, wr.Y, wr.Width - 20, wr.Height), StringAlignment.Near);
+            Ui.Txt(g, "Modo seguro para " + blind + ": no se mete ningún archivo en el juego (su antitrampas banea por eso). Aquí usa Multi Frame Generation: DLSS más nuevo, generación de fotogramas y Smooth Motion por el driver NVIDIA, sin riesgo de baneo.", Ui.F9, Ui.Verde, new RectangleF(wr.X + 12, wr.Y + 4, wr.Width - 22, wr.Height - 8), StringAlignment.Near, StringAlignment.Center, true);
             y += 74;
         }
         string anti = blind != null ? null : Anti(j);

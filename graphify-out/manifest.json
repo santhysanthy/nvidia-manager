@@ -1,8 +1,8 @@
 {
   "Datos.cs": {
-    "mtime": 1797770513.42727,
-    "seen": 1797774028.9306586,
-    "ast_hash": "00faca5b2fff2f3bab0456603682ab97",
+    "mtime": 1797774435.4464674,
+    "seen": 1797774470.922892,
+    "ast_hash": "bfbc654847d53352c52e82ed51b27db7",
     "semantic_hash": ""
   },
   "Editor.cs": {
@@ -24,21 +24,21 @@
     "semantic_hash": ""
   },
   "Info.cs": {
-    "mtime": 1797770513.4915493,
-    "seen": 1797774028.9306586,
-    "ast_hash": "5f880c8824ac163826c12a88a6603c56",
+    "mtime": 1797774435.529443,
+    "seen": 1797774470.922892,
+    "ast_hash": "138872f927e7931392b2913873396453",
     "semantic_hash": ""
   },
   "Motor.cs": {
-    "mtime": 1797769201.6142106,
-    "seen": 1797774028.9306586,
-    "ast_hash": "d6f56ee9f8bb8bc4f9342b76efb1a569",
+    "mtime": 1797774413.3772216,
+    "seen": 1797774470.922892,
+    "ast_hash": "eb4c7cb58a582849b02c54267b230308",
     "semantic_hash": ""
   },
   "Principal.cs": {
-    "mtime": 1797770528.2617593,
-    "seen": 1797774028.9306586,
-    "ast_hash": "43e0a19a6d81316577444b496069e712",
+    "mtime": 1797774319.1498747,
+    "seen": 1797774470.922892,
+    "ast_hash": "1c882b8ef90047a2f6d158619ea0557f",
     "semantic_hash": ""
   },
   "Setup.cs": {
@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "Ui.cs": {
-    "mtime": 1797769201.6182463,
-    "seen": 1797774028.9306586,
-    "ast_hash": "67371f1f9d1a566a875bd53f5f8b7418",
+    "mtime": 1797774189.4926155,
+    "seen": 1797774470.922892,
+    "ast_hash": "87f4741eb78b445149f49c5f1f525efe",
     "semantic_hash": ""
   },
   "catalogo.json": {
