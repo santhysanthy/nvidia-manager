@@ -194,8 +194,8 @@ static class Pantalla
                     Rectangle sb = Screen.PrimaryScreen.Bounds;
                     Bitmap dc = new Bitmap(sb.Width, sb.Height, PixelFormat.Format32bppRgb);
                     using (Graphics g = Graphics.FromImage(dc)) g.CopyFromScreen(sb.Location, Point.Empty, sb.Size, CopyPixelOperation.SourceCopy);
-                    float kd = DirIntensidad / 100f * (DirModo == 2 ? 1.6f : 1f);
-                    for (int i = 0; i < DirPasadas; i++) Nitidez(dc, kd);
+                    float kd = DirIntensidad / 100f;
+                    for (int i = 0; i < DirPasadas + (DirModo == 2 ? 1 : 0); i++) Nitidez(dc, kd); // «fuerte»: una pasada más
                     Rectangle dd = sb;
                     EnUi(() =>
                     {
@@ -275,7 +275,9 @@ static class Pantalla
         int w = b.Width, h = b.Height, st = bd.Stride / 4;
         int[] px = new int[st * h], o = new int[st * h];
         Marshal.Copy(bd.Scan0, px, 0, px.Length);
-        float amt = 0.15f + 0.85f * k;
+        // (1.0.24) Como CAS: el peso no pasa de -1/5. Antes podía pasar de -1/4 (Nitidez fuerte a 75-100 %)
+        // y el divisor (1 + 4·peso) llegaba a 0 o menos: la pantalla se quedaba en blanco.
+        float amt = 0.2f * Math.Max(0.15f, Math.Min(1f, k));
         Parallel.For(0, h, y =>
         {
             int fila = y * st;
@@ -290,7 +292,7 @@ static class Pantalla
                     int cc = (c >> sh) & 255, a1 = (n >> sh) & 255, a2 = (s >> sh) & 255, a3 = (e >> sh) & 255, a4 = (wv >> sh) & 255;
                     int mn = Math.Min(cc, Math.Min(Math.Min(a1, a2), Math.Min(a3, a4))), mx = Math.Max(cc, Math.Max(Math.Max(a1, a2), Math.Max(a3, a4)));
                     float lim = Math.Min(mn, 255 - mx) / (float)Math.Max(1, mx);            // CAS: menos donde ya hay contraste
-                    float peso = -amt * 0.2f * (float)Math.Sqrt(Math.Max(0f, Math.Min(1f, lim)));
+                    float peso = -amt * (float)Math.Sqrt(Math.Max(0f, Math.Min(1f, lim)));
                     float v = (cc + peso * (a1 + a2 + a3 + a4)) / (1 + 4 * peso);
                     int vi = v < 0 ? 0 : v > 255 ? 255 : (int)(v + 0.5f);
                     res |= vi << sh;
