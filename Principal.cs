@@ -109,6 +109,8 @@ class Principal : Form
         Shown += (s, e) => { try { Liveflow.Cargar(); if ((Liveflow.Encendido || Liveflow.Mfg > 0) && Liveflow.Hay()) Liveflow.Aplicar(null); } catch { } }; // (1.0.16) por encima de la pantalla, si estaba puesto
         // (1.0.15) Al abrir: lo que se puede bajar solo (ReShade de reshade.me) se deja listo en segundo plano.
         Shown += (s, e) => ThreadPool.QueueUserWorkItem(_ => { try { Thread.Sleep(4000); if (Locales.InstaladorReShade() == null) Locales.BajarReShade(); if (Locales.Buscar("nvngx_dlssnr.dll", null) == null) Instalador.BajarDlssNr(null); } catch (Exception ex) { try { App.Log("ReShade: " + ex.Message); } catch { } } });
+        // (1.0.30) UniShade también se deja instalado al abrir NVIDIA MANAGER, como ReShade (para quien no pasó por el instalador).
+        Shown += (s, e) => ThreadPool.QueueUserWorkItem(_ => { try { Thread.Sleep(6000); Unishade.Cargar(); if (!Unishade.Listo() && !Unishade.Preparando) { Unishade.Preparar(); Unishade.Guardar(); } } catch (Exception ex) { try { App.Log("UniShade: " + ex.Message); } catch { } } });
 
         Shown += (s, e) => Arrancar(actualizado);
         KeyDown += (s, e) =>
@@ -2394,6 +2396,16 @@ class Principal : Form
         fila("Personajes", new[] { "Igual que todo", "Detectar piel" }, Unishade.Mascara ? 1 : 0, k => { Unishade.Mascara = k == 1; Unishade.Aplicar(); }, "us.ma");
         FilaBarra(g, lx, cx0, anchoB, fy, "Resolución", "us.re", Unishade.Resolucion, 25, 100, k => { Unishade.Resolucion = k; Unishade.Aplicar(); }); fy += 38;
         fila("Límite FPS", new[] { "Como el juego", "144", "120", "60" }, Unishade.FpsSel, k => { Unishade.FpsSel = k; Unishade.Aplicar(); }, "us.fp");
+        // (1.0.30) Abrir UniShade (su ventana, ya configurado) para ver o tocar todo lo suyo.
+        Boton(g, new RectangleF(a.Right - 14 - 200, a.Y + 8, 200, 26), "us.abrir", prep ? "Instalando UniShade…" : "Abrir UniShade", () =>
+        {
+            if (Unishade.Preparando) return;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { Unishade.Abrir(); UI(() => { ToastAdd("Abriendo UniShade (ya configurado por NVIDIA MANAGER).", Ui.Ac); Sonido.Abrir(); Despertar(); }); }
+                catch (Exception ex) { UI(() => { ToastAdd("No se pudo abrir UniShade: " + ex.Message, Ui.Rojo); Sonido.Error(); Despertar(); }); }
+            });
+        }, false, null, "↗", !prep);
         string est = prep ? Unishade.Estado : on ? (Unishade.Estado.Length > 0 ? Unishade.Estado : "Encendido") : "Más pasadas o resolución = más DLSS 5, pero pide más a la tarjeta.";
         Ui.Txt(g, est, Ui.F9, prep || on ? Ui.Verde : Ui.Gris, new RectangleF(lx, fy - 4, a.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
         if (prep) Despertar();

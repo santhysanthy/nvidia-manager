@@ -96,6 +96,15 @@ static class Unishade
             finally { p.Dispose(); }
     }
 
+    // (1.0.30) Abre la ventana de UniShade: si ya va escondido, al arrancarlo otra vez él mismo enseña la suya.
+    public static void Abrir()
+    {
+        if (!Listo()) Preparar();
+        Guardar();
+        if (!Activo()) CerrarOtras();
+        Process.Start(new ProcessStartInfo(Exe) { WorkingDirectory = Dir, UseShellExecute = false });
+    }
+
     public static void Apagar()
     {
         foreach (Process p in Process.GetProcessesByName("Unishade"))
