@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 REM Compila NVIDIA MANAGER y su instalador con el compilador de .NET Framework 4 (viene con Windows).
 setlocal
 cd /d "%~dp0"
@@ -7,7 +7,7 @@ set "CSC=%NET%\csc.exe"
 if not exist "%CSC%" (echo [ERROR] No encuentro csc.exe de .NET Framework 4. & exit /b 1)
 if not exist salida mkdir salida
 set "REFS=/r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Security.dll /r:System.Xaml.dll /r:"%NET%\WPF\PresentationCore.dll" /r:"%NET%\WPF\WindowsBase.dll""
-set "SRC=Info.cs Datos.cs Motor.cs Ui.cs Principal.cs Escritorio.cs Editor.cs Sonido.cs FondoPropio.cs Pantalla.cs"
+set "SRC=Info.cs Datos.cs Motor.cs Ui.cs Principal.cs Escritorio.cs Editor.cs Sonido.cs FondoPropio.cs Pantalla.cs Unishade.cs"
 if not exist icono.ico (
   "%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 %REFS% /out:salida\icono-tmp.exe %SRC% || exit /b 1
   salida\icono-tmp.exe --crear-icono icono.ico

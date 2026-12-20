@@ -31,6 +31,7 @@ static class Program
             try { Datos.Cargar(); } catch { }
             try { if (Locales.InstaladorReShade() == null) Locales.BajarReShade(); } catch (Exception e) { try { App.Log("Preparar ReShade: " + e.Message); } catch { } }
             try { if (Locales.Buscar("nvngx_dlssnr.dll", null) == null) Instalador.BajarDlssNr(null); } catch (Exception e) { try { App.Log("Preparar DLSS 5: " + e.Message); } catch { } }
+            try { Unishade.Cargar(); Unishade.Preparar(); Unishade.Guardar(); } catch (Exception e) { try { App.Log("Preparar UniShade: " + e.Message); } catch { } }
             return;
         }
         bool nuevo;

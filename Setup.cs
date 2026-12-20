@@ -312,7 +312,7 @@ sealed class Setup : Form
                 }
                 g.ResetClip();
             }
-            Txt(g, estado == 1 ? (preparando ? "Bajando ReShade y el modelo de DLSS 5 (unos 190 MB)…" : "Instalando… " + (int)(progresoVisto * 100) + " %") : "✓  Todo listo", FB, estado == 2 ? Verde : Texto, new RectangleF(40, 240, 440, 26));
+            Txt(g, estado == 1 ? (preparando ? "Bajando ReShade y DLSS 5 por encima (unos 470 MB)…" : "Instalando… " + (int)(progresoVisto * 100) + " %") : "✓  Todo listo", FB, estado == 2 ? Verde : Texto, new RectangleF(40, 240, 440, 26));
         }
 
         // Botón principal.

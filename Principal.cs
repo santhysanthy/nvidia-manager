@@ -86,7 +86,9 @@ class Principal : Form
         tm.Tick += (s, e) => { if (!VsyncManda) Tick(); };
         tm.Start();
         Shown += (s, e) => IniciarVsync();
-        Shown += (s, e) => { try { Pantalla.Iniciar(); } catch { } }; // (1.0.16) por encima de la pantalla, si estaba puesto
+        Shown += (s, e) => { try { Pantalla.Iniciar(); } catch { } };
+        // (1.0.20) DLSS 5 por encima (UniShade dentro): si estaba encendido, se vuelve a encender solo.
+        Shown += (s, e) => { try { Unishade.Cargar(); if (Unishade.Encendido) EncenderDlss5(true); } catch { } }; // (1.0.16) por encima de la pantalla, si estaba puesto
         // (1.0.15) Al abrir: lo que se puede bajar solo (ReShade de reshade.me) se deja listo en segundo plano.
         Shown += (s, e) => ThreadPool.QueueUserWorkItem(_ => { try { Thread.Sleep(4000); if (Locales.InstaladorReShade() == null) Locales.BajarReShade(); if (Locales.Buscar("nvngx_dlssnr.dll", null) == null) Instalador.BajarDlssNr(null); } catch (Exception ex) { try { App.Log("ReShade: " + ex.Message); } catch { } } });
 
@@ -2219,37 +2221,54 @@ class Principal : Form
 
     static readonly string[] Paleta = { "#2EE59D", "#76B900", "#3CB4FF", "#8A7CFF", "#FF46AA", "#FF7A1A", "#FFD23C", "#FF4D5E", "#E8F0EE" };
 
-    // (1.0.18) DLSS 5 de verdad por encima del juego con UniShade (OMouta/Unishade, MIT): copia la ventana del juego y la
-    // vuelve a dibujar encima con efectos de ReShade y su complemento DLSS5, sin meter nada en el juego.
-    bool bajandoUs;
-    float CajaUnishade(Graphics g, Juego j, float L, float y, float Wc)
+    // (1.0.20) DLSS 5 por encima, dentro de NVIDIA MANAGER: el motor de UniShade (MIT) en su carpeta, configurado solo.
+    // Copia la ventana del juego y la dibuja encima con el modelo de DLSS 5 de verdad. No entra en el juego.
+    void EncenderDlss5(bool callado)
     {
-        string us = Locales.Unishade();
-        RectangleF a = new RectangleF(L, y, Wc, 128);
-        Ui.Fill(g, a, 12, Ui.Al(Ui.Ac, 0.07f)); Ui.Borde(g, a, 12, Ui.Al(Ui.Ac, 0.4f));
-        Ui.Txt(g, "DLSS 5 por encima · UniShade", Ui.F12b, Color.White, new RectangleF(a.X + 14, a.Y + 8, a.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
-        Ui.Txt(g, "UniShade copia la ventana de " + j.Nombre + " y la dibuja encima con ReShade y su complemento DLSS5 (el modelo de DLSS 5 de verdad, en tarjetas RTX), sin instalar nada en el juego. " +
-            (us != null ? "En UniShade: elige el juego, pulsa Inicio dentro y añade el complemento DLSS5." : "Se baja de su GitHub (comprobado con su SHA-256) y se abre su instalador."),
-            Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 52), StringAlignment.Near, StringAlignment.Near, true);
-        Boton(g, new RectangleF(a.X + 14, a.Bottom - 38, 240, 28), "usbtn", bajandoUs ? "Bajando UniShade…" : us != null ? "Abrir UniShade" : "Instalar UniShade", () =>
+        if (Unishade.Preparando) return;
+        Unishade.Encendido = true; Unishade.Guardar();
+        ThreadPool.QueueUserWorkItem(_ =>
         {
-            if (bajandoUs) return;
-            if (us != null) { try { Process.Start(new ProcessStartInfo(us) { WorkingDirectory = Path.GetDirectoryName(us), UseShellExecute = true }); ToastAdd("Abriendo UniShade.", Ui.Ac); } catch (Exception ex) { ToastAdd("No se pudo abrir UniShade: " + ex.Message, Ui.Rojo); } return; }
-            bajandoUs = true;
-            ThreadPool.QueueUserWorkItem(_ =>
-            {
-                try
-                {
-                    string setup = Locales.BajarUnishade();
-                    UI(() => { bajandoUs = false; ToastAdd("Abriendo el instalador de UniShade (si Windows avisa: Más información → Ejecutar de todas formas).", Ui.Ac, 9); Despertar(); });
-                    Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true });
-                }
-                catch (Exception ex) { UI(() => { bajandoUs = false; ToastAdd("No se pudo bajar UniShade: " + ex.Message, Ui.Rojo); Sonido.Error(); Despertar(); }); }
-            });
-        }, true, null, null, !bajandoUs);
-        return y + 140;
+            try { Unishade.Encender(); UI(() => { if (!callado) { ToastAdd("DLSS 5 por encima encendido: se pone solo al abrir el juego.", Ui.Ac, 7); Sonido.Abrir(); } Despertar(); }); }
+            catch (Exception ex) { Unishade.Encendido = false; Unishade.Guardar(); UI(() => { ToastAdd("No se pudo encender DLSS 5 por encima: " + ex.Message, Ui.Rojo); Sonido.Error(); Despertar(); }); }
+        });
     }
-
+    float CajaUnishade(Graphics g, Juego j, float L, float y, float Wc) { return PanelDlss5(g, L, y, Wc, j == null ? "tus juegos" : j.Nombre) + 12; }
+    float PanelDlss5(Graphics g, float L, float y, float Wc, string para)
+    {
+        bool on = Unishade.Encendido, prep = Unishade.Preparando;
+        float h = 74 + 9 * 38 + 22;
+        RectangleF a = new RectangleF(L, y, Wc, h);
+        float glow = A("us.on", on ? 1 : 0, 8);
+        Ui.Fill(g, a, 12, Ui.Al(Ui.Ac, 0.04f + 0.05f * glow)); Ui.Borde(g, a, 12, Ui.Al(Ui.Ac, 0.2f + 0.35f * glow));
+        Ui.Txt(g, "DLSS 5 por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(a.X + 14, a.Y + 8, a.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+        Ui.Txt(g, "Copia la imagen de " + para + " y la dibuja encima con el modelo de DLSS 5 de verdad (tarjetas RTX), sin tocar ni leer el juego. Va dentro de NVIDIA MANAGER (motor de UniShade, código abierto): no hace falta DLSS 5 MANAGER. Juego en ventana o sin bordes.",
+            Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 40), StringAlignment.Near, StringAlignment.Near, true);
+        float fy = a.Y + 76, lx = a.X + 14, cx0 = a.X + 130, anchoB = a.Right - 14 - cx0;
+        Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
+        {
+            Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 116, 30), StringAlignment.Near, StringAlignment.Center);
+            Segmentado(g, new RectangleF(cx0, fy, anchoB, 30), pre, ops, sel, poner);
+            fy += 38;
+        };
+        fila("DLSS 5", new[] { "Apagado", prep ? "Bajando…" : "Encendido" }, on ? 1 : 0, k =>
+        {
+            if (k == 1) EncenderDlss5(false);
+            else { Unishade.Encendido = false; Unishade.Guardar(); ThreadPool.QueueUserWorkItem(_ => { try { Unishade.Apagar(); } catch { } }); ToastAdd("DLSS 5 por encima apagado.", Ui.Ac); }
+        }, "us.on");
+        fila("Estilo", Unishade.Estilos, Unishade.Estilo, k => { Unishade.Estilo = k; Unishade.Aplicar(); }, "us.es");
+        fila("Intensidad", Unishade.Intensidades.Select(v => v + " %").ToArray(), Unishade.Intensidad, k => { Unishade.Intensidad = k; Unishade.Aplicar(); }, "us.in");
+        fila("Pasadas", new[] { "1", "2", "3", "4" }, Unishade.Pasadas - 1, k => { Unishade.Pasadas = k + 1; Unishade.Aplicar(); }, "us.pa");
+        fila("Tono local", new[] { "Bajo", "Normal", "Alto" }, Unishade.Tono, k => { Unishade.Tono = k; Unishade.Aplicar(); }, "us.to");
+        fila("Estructura", new[] { "Baja", "Normal", "Alta" }, Unishade.Estructura, k => { Unishade.Estructura = k; Unishade.Aplicar(); }, "us.st");
+        fila("Personajes", new[] { "Igual que todo", "Detectar piel" }, Unishade.Mascara ? 1 : 0, k => { Unishade.Mascara = k == 1; Unishade.Aplicar(); }, "us.ma");
+        fila("Resolución", Unishade.Resoluciones.Select(v => v + " %").ToArray(), Unishade.Resolucion, k => { Unishade.Resolucion = k; Unishade.Aplicar(); }, "us.re");
+        fila("Límite FPS", new[] { "Como el juego", "144", "120", "60" }, Unishade.FpsSel, k => { Unishade.FpsSel = k; Unishade.Aplicar(); }, "us.fp");
+        string est = prep ? Unishade.Estado : on ? (Unishade.Estado.Length > 0 ? Unishade.Estado : "Encendido") : "Más pasadas o resolución = más DLSS 5, pero pide más a la tarjeta.";
+        Ui.Txt(g, est, Ui.F9, prep || on ? Ui.Verde : Ui.Gris, new RectangleF(lx, fy - 4, a.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
+        if (prep) Despertar();
+        return y + h;
+    }
     // (1.0.17) DIRECTO: por encima de toda la pantalla.
     void PaginaDirecto(Graphics g, int W, int Hh)
     {
@@ -2258,20 +2277,7 @@ class Principal : Form
         Ui.Txt(g, "Directo", Ui.F20, Color.White, new RectangleF(L, y, 400, 40));
         Ui.Txt(g, "Por encima de toda la pantalla, tengas delante lo que tengas. No toca ningún juego: vale también en juegos online.", Ui.F9, Ui.Gris, new RectangleF(L, y + 42, cw, 20));
         y += 82;
-        // DLSS 5 de verdad por encima: LIVE FLOW de DLSS 5 MANAGER (pasa el modelo de DLSS 5 por la imagen de la pantalla).
-        string lf = Locales.Dlss5Manager();
-        RectangleF a = new RectangleF(L, y, cw, 118);
-        Ui.Fill(g, a, 12, Ui.Al(Ui.Ac, 0.07f)); Ui.Borde(g, a, 12, Ui.Al(Ui.Ac, 0.4f));
-        Ui.Txt(g, "DLSS 5 por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(a.X + 14, a.Y + 8, a.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
-        Ui.Txt(g, lf != null
-            ? "Lo hace LIVE FLOW de DLSS 5 MANAGER: captura la pantalla y le pasa el modelo de DLSS 5 de verdad en tu tarjeta (modo, multipasada, intensidad, resolución de red…). Ábrelo y ve a la pestaña LIVE FLOW."
-            : "Lo hace LIVE FLOW de DLSS 5 MANAGER (pasa el modelo de DLSS 5 de verdad por la imagen de la pantalla). No lo encuentro en tu PC: déjalo en Descargas o en Programas.", Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 44), StringAlignment.Near, StringAlignment.Near, true);
-        Boton(g, new RectangleF(a.X + 14, a.Bottom - 38, 260, 28), "dirlf", lf != null ? "Abrir LIVE FLOW (DLSS 5 MANAGER)" : "No encontrado", () =>
-        {
-            try { Process.Start(new ProcessStartInfo(lf) { WorkingDirectory = Path.GetDirectoryName(lf), UseShellExecute = true }); ToastAdd("Abriendo DLSS 5 MANAGER: ve a LIVE FLOW y activa DLSS 5.", Ui.Ac); }
-            catch (Exception ex) { ToastAdd("No se pudo abrir DLSS 5 MANAGER: " + ex.Message, Ui.Rojo); }
-        }, true, null, null, lf != null);
-        y += 132;
+        y = PanelDlss5(g, L, y, cw, "lo que tengas abierto (cualquier juego de tu lista, Roblox o Minecraft)") + 14;
         // Nitidez por encima (nuestra, en el procesador): no es DLSS 5, pero va en cualquier PC.
         RectangleF b = new RectangleF(L, y, cw, 214);
         Ui.Fill(g, b, 12, Ui.Al(Color.White, 0.035f)); Ui.Borde(g, b, 12, Ui.Al(Pantalla.Directo ? Ui.Ac : Color.White, Pantalla.Directo ? 0.5f : 0.1f));
