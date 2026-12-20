@@ -366,6 +366,24 @@ static class Locales
         return null;
     }
 
+    // (1.0.17) DLSS 5 MANAGER (su LIVE FLOW pasa el modelo de DLSS 5 y MFG por la imagen de la pantalla).
+    public static string Dlss5Manager()
+    {
+        string pf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+        string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        foreach (string c in new[] { Path.Combine(pf, "DLSS 5 MANAGER", "DLSS 5 MANAGER.exe"), Path.Combine(dl, "DLSS.5.MANAGER", "DLSS 5 MANAGER.exe"),
+                                     Path.Combine(dl, "DLSS 5 MANAGER", "DLSS 5 MANAGER.exe"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "DLSS.5.MANAGER", "DLSS 5 MANAGER.exe") })
+            if (File.Exists(c)) return c;
+        try
+        {
+            foreach (string raiz in Raices())
+                foreach (string dd in Directory.GetDirectories(raiz, "*DLSS*5*MANAGER*"))
+                { string f = Path.Combine(dd, "DLSS 5 MANAGER.exe"); if (File.Exists(f)) return f; }
+        }
+        catch { }
+        return null;
+    }
+
     // El instalador de ReShade con complementos (ReShade_Setup_x.y.z_Addon.exe) que tengas descargado de reshade.me.
     public static string InstaladorReShade()
     {
@@ -729,13 +747,27 @@ static class Instalador
     // (dxgi.dll, ReShade, OptiScaler...) y banean. En ellos NVIDIA MANAGER va en modo seguro: solo lo que va por el
     // perfil del driver NVIDIA (Multi Frame Generation, Smooth Motion, DLSS más nuevo), que no toca nada del juego.
     static readonly string[] ExesBlindados = { "FortniteClient-Win64-Shipping", "FortniteLauncher", "FortniteClient-Win64-Shipping_EAC_EOS",
-        "RobloxPlayerBeta", "RobloxPlayerLauncher", "RobloxStudioBeta", "VALORANT", "VALORANT-Win64-Shipping", "cs2", "FC25", "FC26" };
+        "RobloxPlayerBeta", "RobloxPlayerLauncher", "RobloxStudioBeta", "VALORANT", "VALORANT-Win64-Shipping", "cs2", "FC25", "FC26",
+        // (1.0.17) Juegos online con antitrampas: en ellos solo sale «Por encima de la pantalla» (nada en sus archivos).
+        "RocketLeague", "r5apex", "r5apex_dx12", "cod", "ModernWarfare", "BlackOps6", "Overwatch", "TslGame", "RainbowSix", "RainbowSix_Vulkan",
+        "RainbowSixSiege", "destiny2", "Marvel-Win64-Shipping", "MarvelRivals_Launcher", "League of Legends", "dota2", "RustClient",
+        "EscapeFromTarkov", "Discovery", "bf6", "BF2042", "NarakaBladepoint", "deadlock", "FC27", "FIFA23", "eFootball", "Spectre-Win64-Shipping",
+        "Splitgate-Win64-Shipping", "XDefiant", "TheDivision2", "PioneerGame", "ArcRaiders", "DeltaForceClient-Win64-Shipping", "HuntGame",
+        "FragPunk", "Paladins", "Smite2", "Warframe.x64", "WorldOfTanks", "WorldOfWarships64", "wows", "PathOfExile", "PathOfExile_x64",
+        "Wow", "FortniteClient-Win64-Shipping_BE", "BlackDesert64", "lostark", "NewWorld", "TheFinals" };
+    // Por si el exe se llama distinto: también por el nombre del juego.
+    static readonly string[] NombresOnline = { "fortnite", "roblox", "rocket league", "valorant", "counter-strike", "apex legends", "call of duty",
+        "warzone", "overwatch", "pubg", "battlegrounds", "rainbow six", "destiny 2", "marvel rivals", "league of legends", "dota 2", "rust",
+        "escape from tarkov", "the finals", "battlefield", "naraka", "deadlock", "ea sports fc", "efootball", "splitgate", "xdefiant",
+        "the division 2", "arc raiders", "delta force", "hunt: showdown", "fragpunk", "paladins", "smite", "warframe", "world of tanks",
+        "world of warships", "path of exile", "world of warcraft", "black desert", "lost ark", "new world", "rocketleague" };
     public static string Blindado(Juego j)
     {
         if (j == null || string.IsNullOrEmpty(j.Exe)) return null;
         string n = Path.GetFileNameWithoutExtension(j.Exe), todo = (j.Nombre + " " + j.Exe).ToLowerInvariant();
         if (todo.Contains("fortnite")) return "Fortnite";
         if (todo.Contains("roblox")) return "Roblox";
+        foreach (string o in NombresOnline) if (Regex.IsMatch((j.Nombre ?? "").ToLowerInvariant(), @"(^|[^a-z])" + Regex.Escape(o) + @"([^a-z]|$)")) return j.Nombre;
         foreach (string e in ExesBlindados) if (string.Equals(n, e, StringComparison.OrdinalIgnoreCase)) return j.Nombre;
         return null;
     }

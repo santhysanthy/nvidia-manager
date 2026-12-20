@@ -27,7 +27,18 @@ static class Pantalla
 
     static readonly string Archivo = Path.Combine(App.Cache, "encima.txt");
     public static int Modo, Intensidad = 50, Pasadas = 1;
-    public static string Proceso = "", JuegoId = ""; // el juego en el que está puesto (uno a la vez)
+    public static string Proceso = "", JuegoId = "";
+    // (1.0.17) «Directo»: a toda la pantalla, sea lo que sea lo que tengas delante.
+    public static bool Directo; public static int DirIntensidad = 50, DirPasadas = 1, DirModo = 1;
+    public static readonly string[] DirModos = { "Apagado", "Nitidez", "Nitidez fuerte" };
+    static readonly string ArchivoDir = Path.Combine(App.Cache, "directo.txt");
+    public static void PonerDirecto(int modo, int intensidad, int pasadas)
+    {
+        Cargar();
+        DirModo = Math.Max(0, Math.Min(2, modo)); Directo = DirModo > 0; DirIntensidad = intensidad; DirPasadas = Math.Max(1, Math.Min(3, pasadas));
+        try { Directory.CreateDirectory(Path.GetDirectoryName(ArchivoDir)); File.WriteAllText(ArchivoDir, DirModo + ";" + DirIntensidad + ";" + DirPasadas); } catch { }
+        if (Directo || Modo != 0) Arrancar(); else Parar();
+    } // el juego en el que está puesto (uno a la vez)
     static bool cargado;
     public static string Estado = "";
 
@@ -36,6 +47,13 @@ static class Pantalla
         if (cargado) return; cargado = true;
         try
         {
+            if (File.Exists(ArchivoDir))
+            {
+                string[] q = File.ReadAllText(ArchivoDir).Split(';'); int w;
+                if (q.Length > 0 && int.TryParse(q[0], out w) && w >= 0 && w <= 2) { DirModo = w == 0 ? 1 : w; Directo = w > 0; }
+                if (q.Length > 1 && int.TryParse(q[1], out w) && w >= 0 && w <= 100) DirIntensidad = w;
+                if (q.Length > 2 && int.TryParse(q[2], out w) && w >= 1 && w <= 3) DirPasadas = w;
+            }
             if (!File.Exists(Archivo)) return;
             string[] p = File.ReadAllText(Archivo).Split(';');
             int v;
@@ -55,7 +73,7 @@ static class Pantalla
         Modo = modo; Intensidad = intensidad; Pasadas = Math.Max(1, Math.Min(3, pasadas));
         JuegoId = j.Id; Proceso = Path.GetFileNameWithoutExtension(j.Exe ?? "");
         try { Directory.CreateDirectory(Path.GetDirectoryName(Archivo)); File.WriteAllText(Archivo, Modo + ";" + Intensidad + ";" + Pasadas + ";" + Proceso + ";" + JuegoId); } catch { }
-        if (Modo == 0) Parar(); else Arrancar();
+        if (Modo == 0 && !Directo) Parar(); else Arrancar();
     }
 
     // Sale en los juegos donde no se puede tocar nada (antitrampas): Fortnite, Rocket League, Roblox...
@@ -118,7 +136,7 @@ static class Pantalla
 
     static Thread hilo; static volatile bool seguir; static Capa capa; static SynchronizationContext ui;
 
-    public static void Iniciar() { ui = SynchronizationContext.Current; Cargar(); if (Modo != 0) Arrancar(); }
+    public static void Iniciar() { ui = SynchronizationContext.Current; Cargar(); if (Modo != 0 || Directo) Arrancar(); }
 
     static void Arrancar()
     {
@@ -159,6 +177,30 @@ static class Pantalla
             double t0 = sw.Elapsed.TotalSeconds;
             try
             {
+                if (Directo)
+                {
+                    // A toda la pantalla principal: no hace falta que haya ningún juego delante.
+                    Rectangle sb = Screen.PrimaryScreen.Bounds;
+                    Bitmap dc = new Bitmap(sb.Width, sb.Height, PixelFormat.Format32bppRgb);
+                    using (Graphics g = Graphics.FromImage(dc)) g.CopyFromScreen(sb.Location, Point.Empty, sb.Size, CopyPixelOperation.SourceCopy);
+                    float kd = DirIntensidad / 100f * (DirModo == 2 ? 1.6f : 1f);
+                    for (int i = 0; i < DirPasadas; i++) Nitidez(dc, kd);
+                    Rectangle dd = sb;
+                    EnUi(() =>
+                    {
+                        if (!seguir || !Directo) { dc.Dispose(); return; }
+                        if (capa == null || capa.IsDisposed) capa = new Capa();
+                        if (capa.Bounds != dd) capa.Bounds = dd;
+                        if (!capa.Visible) capa.Show();
+                        capa.Poner(dc);
+                    });
+                    cuadros++;
+                    if (t0 - ultimo >= 1) { Estado = "Directo · " + Math.Round(cuadros / (t0 - ultimo)) + " FPS · " + sb.Width + "×" + sb.Height; cuadros = 0; ultimo = t0; }
+                    double dtd = sw.Elapsed.TotalSeconds - t0; int fd = (int)((1.0 / 60 - dtd) * 1000);
+                    if (fd > 0) Thread.Sleep(fd);
+                    continue;
+                }
+                if (Modo == 0) { EnUi(() => { if (capa != null && capa.Visible) capa.Hide(); }); Thread.Sleep(250); continue; }
                 if (rob == IntPtr.Zero || t0 - buscado > 3) { rob = VentanaRoblox(); buscado = t0; }
                 uint pidFg, pidRob; GetWindowThreadProcessId(GetForegroundWindow(), out pidFg);
                 GetWindowThreadProcessId(rob, out pidRob);

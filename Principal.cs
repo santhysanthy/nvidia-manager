@@ -413,7 +413,7 @@ class Principal : Form
         // Páginas con transición (se deslizan y funden).
         float pv = A("pagina", pagina, 10);
         bool buscarVisible = false;
-        for (int p = 0; p < 3; p++)
+        for (int p = 0; p < 4; p++)
         {
             float d = p - pv;
             if (Math.Abs(d) >= 0.999f) continue;
@@ -550,6 +550,7 @@ class Principal : Form
     {
         if (p == 0) PaginaJuegos(g, W, Hh);
         else if (p == 1) PaginaTecnologias(g, W, Hh);
+        else if (p == 2) PaginaDirecto(g, W, Hh);
         else PaginaAjustes(g, W, Hh);
     }
 
@@ -578,11 +579,14 @@ class Principal : Form
         Z(new RectangleF(16, 10, 160, 44), "logo", () => { pagina = 0; abierto = null; });
 
         // Pestañas con indicador que se desliza.
-        string[] tabs = { "JUEGOS", "TECNOLOGÍAS", "AJUSTES" };
-        float x0 = 210, y0 = 15, th = 34;
-        float[] xs = new float[3], ws = new float[3];
+        // (1.0.17) Centradas en la ventana, con «DIRECTO» (por encima de toda la pantalla).
+        string[] tabs = { "JUEGOS", "TECNOLOGÍAS", "DIRECTO", "AJUSTES" };
+        float y0 = 15, th = 34;
+        float[] xs = new float[tabs.Length], ws = new float[tabs.Length];
+        float total = 8; for (int i = 0; i < tabs.Length; i++) { ws[i] = Ui.Ancho(g, tabs[i], Ui.F9b) + 30; total += ws[i]; }
+        float x0 = Math.Max(200, (W - total) / 2);
         float x1 = x0 + 4;
-        for (int i = 0; i < 3; i++) { ws[i] = Ui.Ancho(g, tabs[i], Ui.F9b) + 30; xs[i] = x1; x1 += ws[i]; }
+        for (int i = 0; i < tabs.Length; i++) { xs[i] = x1; x1 += ws[i]; }
         RectangleF cont = new RectangleF(x0, y0, x1 - x0 + 4, th);
         Ui.Fill(g, cont, th / 2, Color.FromArgb(150, 8, 12, 11));
         Ui.Borde(g, cont, th / 2, Ui.Linea);
@@ -590,7 +594,7 @@ class Principal : Form
         RectangleF ind = new RectangleF(ix, y0 + 4, iw, th - 8);
         Ui.Glow(g, ind.X + ind.Width / 2, ind.Y + ind.Height / 2, ind.Width * 0.7f, 22, Ui.Ac, 60);
         Ui.Grad(g, ind, (th - 8) / 2, Ui.Mix(Ui.Ac, Color.White, 0.1f), Ui.Mix(Ui.Ac, Color.Black, 0.25f), 90);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < tabs.Length; i++)
         {
             int k = i;
             RectangleF r = new RectangleF(xs[i], y0 + 4, ws[i], th - 8);
@@ -1605,7 +1609,7 @@ class Principal : Form
         y += 160;
 
         string blind = Instalador.Blindado(j);
-        if (blind != null)
+        if (blind != null && false)
         {
             RectangleF wr = new RectangleF(L, y, Wc, 66);
             Ui.Fill(g, wr, 10, Ui.Al(Ui.Verde, 0.1f));
@@ -1617,13 +1621,13 @@ class Principal : Form
         if (Pantalla.Admite(j))
         {
             int pm = Pantalla.ModoDe(j);
-            RectangleF pr2 = new RectangleF(L, y, Wc, 222);
+            RectangleF pr2 = new RectangleF(L, y, Wc, 240);
             Ui.Fill(g, pr2, 12, Ui.Al(Color.White, 0.035f));
             Ui.Borde(g, pr2, 12, Ui.Al(pm > 0 ? Ui.Ac : Color.White, pm > 0 ? 0.5f : 0.1f));
-            Ui.Txt(g, "Por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
-            Ui.Txt(g, "Captura la imagen de " + j.Nombre + " y la enseña encima con más nitidez o agrandada, sin tocar ni leer el juego: sin riesgo de baneo. No es DLSS 5 (el juego no da lo que necesita) y añade algo de retraso. " + Pantalla.ModosDesc[pm], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 50), StringAlignment.Near, StringAlignment.Near, true);
+            Ui.Txt(g, blind != null ? "Por encima de la pantalla · juego online" : "Por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+            Ui.Txt(g, (blind != null ? "En juegos online solo sale esta opción: no se mete nada en sus archivos. " : "") + "Captura la imagen de " + j.Nombre + " y la enseña encima con más nitidez o agrandada, sin tocar ni leer el juego: sin riesgo de baneo. No es DLSS 5 de verdad (el juego no da lo que necesita) y añade algo de retraso. " + Pantalla.ModosDesc[pm], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 66), StringAlignment.Near, StringAlignment.Near, true);
             Juego jj = j;
-            float fy = pr2.Y + 84, lx = pr2.X + 14, cx0 = pr2.X + 110, anchoB = pr2.Right - 14 - cx0;
+            float fy = pr2.Y + 102, lx = pr2.X + 14, cx0 = pr2.X + 110, anchoB = pr2.Right - 14 - cx0;
             Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
             {
                 Ui.Txt(g, titulo, Ui.F9b, Ui.Texto, new RectangleF(lx, fy, 96, 28), StringAlignment.Near, StringAlignment.Center);
@@ -1644,7 +1648,7 @@ class Principal : Form
             fila("Intensidad", ints, Array.IndexOf(Pantalla.Intensidades, Pantalla.Intensidad), k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidades[k], Pasadas()), "enci");
             fila("Pasadas", new[] { "1", "2", "3" }, Pasadas() - 1, k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidad, k + 1), "encp");
             if (pm > 0 && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, pr2.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
-            y += 234;
+            y += 252;
         }        string anti = blind != null ? null : Anti(j);
         if (anti != null)
         {
@@ -1660,6 +1664,8 @@ class Principal : Form
         List<Tec> orden = new List<Tec>(Catalogo.Todas);
         Tec sw = orden.Find(q => q.Id == "dlss5swapper");
         if (sw != null) { orden.Remove(sw); int p5 = orden.FindIndex(q => EsDlss5(q) || q.Id.StartsWith("dlss5")); orden.Insert(p5 < 0 ? 0 : p5, sw); }
+        // (1.0.17) Juego online: solo «Por encima de la pantalla»; nada que se meta en sus archivos.
+        if (blind != null) orden.Clear();
         foreach (Tec t in orden)
         {
             if (EsDlss5(t) && t.Id != TecDeModo(modo5) && Catalogo.Buscar(TecDeModo(modo5)) != null) continue;
@@ -2193,11 +2199,54 @@ class Principal : Form
 
     static readonly string[] Paleta = { "#2EE59D", "#76B900", "#3CB4FF", "#8A7CFF", "#FF46AA", "#FF7A1A", "#FFD23C", "#FF4D5E", "#E8F0EE" };
 
+    // (1.0.17) DIRECTO: por encima de toda la pantalla.
+    void PaginaDirecto(Graphics g, int W, int Hh)
+    {
+        float cw = Math.Min(900, W - 60), L = (W - cw) / 2, y = TopH + 26;
+        g.SetClip(new RectangleF(0, TopH, W, Hh - TopH));
+        Ui.Txt(g, "Directo", Ui.F20, Color.White, new RectangleF(L, y, 400, 40));
+        Ui.Txt(g, "Por encima de toda la pantalla, tengas delante lo que tengas. No toca ningún juego: vale también en juegos online.", Ui.F9, Ui.Gris, new RectangleF(L, y + 42, cw, 20));
+        y += 82;
+        // DLSS 5 de verdad por encima: LIVE FLOW de DLSS 5 MANAGER (pasa el modelo de DLSS 5 por la imagen de la pantalla).
+        string lf = Locales.Dlss5Manager();
+        RectangleF a = new RectangleF(L, y, cw, 118);
+        Ui.Fill(g, a, 12, Ui.Al(Ui.Ac, 0.07f)); Ui.Borde(g, a, 12, Ui.Al(Ui.Ac, 0.4f));
+        Ui.Txt(g, "DLSS 5 por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(a.X + 14, a.Y + 8, a.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+        Ui.Txt(g, lf != null
+            ? "Lo hace LIVE FLOW de DLSS 5 MANAGER: captura la pantalla y le pasa el modelo de DLSS 5 de verdad en tu tarjeta (modo, multipasada, intensidad, resolución de red…). Ábrelo y ve a la pestaña LIVE FLOW."
+            : "Lo hace LIVE FLOW de DLSS 5 MANAGER (pasa el modelo de DLSS 5 de verdad por la imagen de la pantalla). No lo encuentro en tu PC: déjalo en Descargas o en Programas.", Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 44), StringAlignment.Near, StringAlignment.Near, true);
+        Boton(g, new RectangleF(a.X + 14, a.Bottom - 38, 260, 28), "dirlf", lf != null ? "Abrir LIVE FLOW (DLSS 5 MANAGER)" : "No encontrado", () =>
+        {
+            try { Process.Start(new ProcessStartInfo(lf) { WorkingDirectory = Path.GetDirectoryName(lf), UseShellExecute = true }); ToastAdd("Abriendo DLSS 5 MANAGER: ve a LIVE FLOW y activa DLSS 5.", Ui.Ac); }
+            catch (Exception ex) { ToastAdd("No se pudo abrir DLSS 5 MANAGER: " + ex.Message, Ui.Rojo); }
+        }, true, null, null, lf != null);
+        y += 132;
+        // Nitidez por encima (nuestra, en el procesador): no es DLSS 5, pero va en cualquier PC.
+        RectangleF b = new RectangleF(L, y, cw, 214);
+        Ui.Fill(g, b, 12, Ui.Al(Color.White, 0.035f)); Ui.Borde(g, b, 12, Ui.Al(Pantalla.Directo ? Ui.Ac : Color.White, Pantalla.Directo ? 0.5f : 0.1f));
+        Ui.Txt(g, "Nitidez por encima (sin DLSS 5)", Ui.F12b, Color.White, new RectangleF(b.X + 14, b.Y + 8, b.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+        Ui.Txt(g, "Nitidez adaptativa a toda la pantalla, hecha por NVIDIA MANAGER en el procesador. No es DLSS 5 y añade algo de retraso.", Ui.F9, Ui.Gris, new RectangleF(b.X + 14, b.Y + 32, b.Width - 28, 34), StringAlignment.Near, StringAlignment.Near, true);
+        float fy = b.Y + 74, lx = b.X + 14, cx0 = b.X + 110, anchoB = b.Right - 14 - cx0;
+        Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
+        {
+            Ui.Txt(g, titulo, Ui.F9b, Ui.Texto, new RectangleF(lx, fy, 96, 28), StringAlignment.Near, StringAlignment.Center);
+            float bw = (anchoB - 6 * (ops.Length - 1)) / ops.Length;
+            for (int i = 0; i < ops.Length; i++) { int k = i; Boton(g, new RectangleF(cx0 + i * (bw + 6), fy, bw, 28), pre + i, ops[i], () => { poner(k); Despertar(); }, k == sel); }
+            fy += 36;
+        };
+        int dm = Pantalla.Directo ? Pantalla.DirModo : 0;
+        fila("Modo", Pantalla.DirModos, dm, k => { Pantalla.PonerDirecto(k, Pantalla.DirIntensidad, Pantalla.DirPasadas); ToastAdd(k == 0 ? "Directo apagado." : "Directo: «" + Pantalla.DirModos[k] + "» a toda la pantalla.", Ui.Ac); }, "dirm");
+        fila("Intensidad", Pantalla.Intensidades.Select(v => v + " %").ToArray(), Array.IndexOf(Pantalla.Intensidades, Pantalla.DirIntensidad), k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.Intensidades[k], Pantalla.DirPasadas), "diri");
+        fila("Pasadas", new[] { "1", "2", "3" }, Pantalla.DirPasadas - 1, k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.DirIntensidad, k + 1), "dirp");
+        if (Pantalla.Directo && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, b.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
+        g.ResetClip();
+    }
+
     void PaginaAjustes(Graphics g, int W, int Hh)
     {
         float cw = Math.Min(900, W - 60), L = (W - cw) / 2;
-        float st0; scrollT.TryGetValue(2, out st0);
-        float sc = A("scroll2", st0, 14);
+        float st0; scrollT.TryGetValue(3, out st0);
+        float sc = A("scroll3", st0, 14);
         float y = TopH + 26 - sc;
         g.SetClip(new RectangleF(0, TopH, W, Hh - TopH));
         Ui.Txt(g, "Ajustes", Ui.F20, Color.White, new RectangleF(L, y, 400, 40));
@@ -2367,9 +2416,9 @@ class Principal : Form
         Boton(g, new RectangleF(L + cw - 18 - 150, y + h / 2 - 15, 150, 30), "alogb", "Abrir carpeta", () => { try { Process.Start("explorer.exe", "\"" + App.Dir + "\""); } catch { } });
         y += h + 30;
 
-        altoContenido[2] = Math.Max(0, y + sc - Hh + 10);
+        altoContenido[3] = Math.Max(0, y + sc - Hh + 10);
         g.ResetClip();
-        Scrollbar(g, new RectangleF(W - 10, TopH + 6, 4, Hh - TopH - 12), sc, altoContenido[2], Hh - TopH);
+        Scrollbar(g, new RectangleF(W - 10, TopH + 6, 4, Hh - TopH - 12), sc, altoContenido[3], Hh - TopH);
     }
 
     void RebuscarPortadas()
