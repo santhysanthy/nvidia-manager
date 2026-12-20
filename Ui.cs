@@ -25,6 +25,14 @@ static class Program
         }
         if (args.Length == 2 && args[0] == "--crear-logo") { using (Bitmap b = Ui.Icono(1024, Ui.Hex(Catalogo.ColorSerie))) b.Save(args[1], ImageFormat.Png); return; }
         if (args.Length >= 1 && args[0] == "--desinstalar") { Escritorio.Desinstalar(); return; }
+        // (1.0.16) Lo usa el instalador: deja bajado todo lo que se puede bajar (ReShade de reshade.me y el modelo de DLSS 5).
+        if (args.Length >= 1 && args[0] == "--preparar")
+        {
+            try { Datos.Cargar(); } catch { }
+            try { if (Locales.InstaladorReShade() == null) Locales.BajarReShade(); } catch (Exception e) { try { App.Log("Preparar ReShade: " + e.Message); } catch { } }
+            try { if (Locales.Buscar("nvngx_dlssnr.dll", null) == null) Instalador.BajarDlssNr(null); } catch (Exception e) { try { App.Log("Preparar DLSS 5: " + e.Message); } catch { } }
+            return;
+        }
         bool nuevo;
         using (Mutex mx = new Mutex(true, "NvidiaManager-una-sola-vez", out nuevo))
         {

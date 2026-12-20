@@ -86,7 +86,7 @@ class Principal : Form
         tm.Tick += (s, e) => { if (!VsyncManda) Tick(); };
         tm.Start();
         Shown += (s, e) => IniciarVsync();
-        Shown += (s, e) => { try { Pantalla.Juegos(Datos.D.Juegos); } catch { } }; // (1.0.13) filtros de pantalla guardados
+        Shown += (s, e) => { try { Pantalla.Iniciar(); } catch { } }; // (1.0.16) por encima de la pantalla, si estaba puesto
         // (1.0.15) Al abrir: lo que se puede bajar solo (ReShade de reshade.me) se deja listo en segundo plano.
         Shown += (s, e) => ThreadPool.QueueUserWorkItem(_ => { try { Thread.Sleep(4000); if (Locales.InstaladorReShade() == null) Locales.BajarReShade(); if (Locales.Buscar("nvngx_dlssnr.dll", null) == null) Instalador.BajarDlssNr(null); } catch (Exception ex) { try { App.Log("ReShade: " + ex.Message); } catch { } } });
 
@@ -216,6 +216,7 @@ class Principal : Form
         }
 
         TickLanzar();
+        if (ondas.Count > 0) mov = true;
 
         // Solo se repinta si algo se mueve o hay una rueda de carga; en reposo no se gasta nada.
         bool continuo = trabajos.Count > 0 || detectando || actualizando != null || cargandoPortadas || lanzando != null;
@@ -267,7 +268,28 @@ class Principal : Form
         if (z == null) return;
         A("p." + z.Id, 0, 14);
         if (z.Arrastrar != null) { if (z.Soltar != null) z.Soltar(); Despertar(); return; }
-        if (z.R.Contains(e.Location) && z.Clic != null) { z.Clic(); Despertar(); }
+        if (z.R.Contains(e.Location) && z.Clic != null)
+        {
+            // (1.0.16) Cada clic suena (bajito) y deja una onda que se abre donde pulsas.
+            if (z.Id != "drawer") { Sonido.Clic(); ondas.Add(new float[] { e.X, e.Y, 0, Math.Max(z.R.Width, z.R.Height) }); }
+            z.Clic(); Despertar();
+        }
+    }
+    static int Pasadas() { return Pantalla.Pasadas; }
+    readonly List<float[]> ondas = new List<float[]>(); // x, y, avance 0..1, tamaño
+    void DibujarOndas(Graphics g)
+    {
+        for (int i = ondas.Count - 1; i >= 0; i--)
+        {
+            float[] o = ondas[i];
+            o[2] += 0.07f;
+            if (o[2] >= 1) { ondas.RemoveAt(i); continue; }
+            float k = 1 - (float)Math.Pow(1 - o[2], 3), rad = 6 + o[3] * 0.55f * k;
+            int al = (int)(110 * (1 - o[2]));
+            using (Pen p = new Pen(Color.FromArgb(al, Ui.Mix(Ui.Ac, Color.White, 0.35f)), 2f - 1.2f * o[2]))
+                g.DrawEllipse(p, o[0] - rad, o[1] - rad, rad * 2, rad * 2);
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(al / 4, Ui.Ac))) g.FillEllipse(b, o[0] - rad * 0.6f, o[1] - rad * 0.6f, rad * 1.2f, rad * 1.2f);
+        }
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
@@ -316,7 +338,7 @@ class Principal : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (!cerrar) { e.Cancel = true; cerrando = true; Despertar(); return; }
-        Pantalla.Quitar(); // la pantalla vuelve a sus colores
+        Pantalla.Parar();
         base.OnFormClosing(e);
     }
 
@@ -420,6 +442,7 @@ class Principal : Form
         if (popMas || A("pop", 0, 1) > 0.01f) PopMas(g);
         if (dialogo != "" || A("dlg", 0, 1) > 0.01f) Dialogo(g, W, Hh);
         DibujarLanzar(g, W, Hh);
+        DibujarOndas(g);
         Toasts(g, W, Hh);
         if (actualizando != null) Actualizando(g, W, Hh);
         float iv = A("intro", cerrando ? 0 : 1, 7, 0);
@@ -982,7 +1005,7 @@ class Principal : Form
             DibujarExplosion(g, "burst.play." + j.Id, pcx, pcy, Ui.Ac, 16);
         }
         if (rm > 0 || tr != null) return;
-        Zona zc = Z(new RectangleF(x, y, CardW, CoverH + LabelH), id, () => { abierto = j; scrollDrawerT = 0; an.Remove("scrollD"); });
+        Zona zc = Z(new RectangleF(x, y, CardW, CoverH + LabelH), id, () => { abierto = j; scrollDrawerT = 0; an.Remove("scrollD"); Sonido.Abrir(); });
         zc.ClicDer = () => Confirmar("Quitar " + j.Nombre + " de la lista", "Solo se quita de NVIDIA MANAGER." + (j.TieneArchivos ? " Antes se quitan los mods que tenga puestos y se recuperan sus archivos originales." : ""), "Quitar", () => QuitarJuego(j));
         if (xa > 0.05f) Z(xr, "x." + j.Id, () => QuitarJuego(j));
         Z(new RectangleF(pcx - 20 * s, pcy - 20 * s, 40 * s, 40 * s), "play." + j.Id, () => Jugar(j, pcx, pcy));
@@ -1590,25 +1613,39 @@ class Principal : Form
             Ui.Txt(g, "Modo seguro para " + blind + ": no se mete ningún archivo en el juego (su antitrampas banea por eso). Aquí usa Multi Frame Generation: DLSS más nuevo, generación de fotogramas y Smooth Motion por el driver NVIDIA, sin riesgo de baneo.", Ui.F9, Ui.Verde, new RectangleF(wr.X + 12, wr.Y + 4, wr.Width - 22, wr.Height - 8), StringAlignment.Near, StringAlignment.Center, true);
             y += 74;
         }
-        // (1.0.13) Filtro por encima de la pantalla: cambia los colores de lo que ves, sin tocar el juego (vale con antitrampas).
+        // (1.0.16) Por encima de la pantalla: en Fortnite, Rocket League, Roblox... (no se toca el juego).
+        if (Pantalla.Admite(j))
         {
-            int fp = Pantalla.De(j);
-            RectangleF pr2 = new RectangleF(L, y, Wc, 118);
+            int pm = Pantalla.ModoDe(j);
+            RectangleF pr2 = new RectangleF(L, y, Wc, 222);
             Ui.Fill(g, pr2, 12, Ui.Al(Color.White, 0.035f));
-            Ui.Borde(g, pr2, 12, Ui.Al(fp > 0 ? Ui.Ac : Color.White, fp > 0 ? 0.5f : 0.1f));
-            Ui.Txt(g, "Filtro por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
-            Ui.Txt(g, "Cambia los colores de lo que ves mientras " + j.Nombre + " está delante. No toca ni lee el juego: sin riesgo de baneo. Con el juego en ventana sin bordes. " + Pantalla.Descs[fp], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 40), StringAlignment.Near, StringAlignment.Near, true);
-            float bw = (pr2.Width - 28 - 6 * (Pantalla.Filtros.Length - 1)) / Pantalla.Filtros.Length;
-            for (int i = 0; i < Pantalla.Filtros.Length; i++)
+            Ui.Borde(g, pr2, 12, Ui.Al(pm > 0 ? Ui.Ac : Color.White, pm > 0 ? 0.5f : 0.1f));
+            Ui.Txt(g, "Por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+            Ui.Txt(g, "Captura la imagen de " + j.Nombre + " y la enseña encima con más nitidez o agrandada, sin tocar ni leer el juego: sin riesgo de baneo. No es DLSS 5 (el juego no da lo que necesita) y añade algo de retraso. " + Pantalla.ModosDesc[pm], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 50), StringAlignment.Near, StringAlignment.Near, true);
+            Juego jj = j;
+            float fy = pr2.Y + 84, lx = pr2.X + 14, cx0 = pr2.X + 110, anchoB = pr2.Right - 14 - cx0;
+            Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
             {
-                int fi = i; Juego jj = j;
-                Boton(g, new RectangleF(pr2.X + 14 + i * (bw + 6), pr2.Bottom - 40, bw, 28), "pant" + i, Pantalla.Filtros[i],
-                    () => { Pantalla.Poner(jj, fi); ToastAdd(fi == 0 ? "Filtro de pantalla apagado para " + jj.Nombre + "." : "Filtro «" + Pantalla.Filtros[fi] + "» puesto: se ve al tener " + jj.Nombre + " delante.", Ui.Ac); Despertar(); },
-                    fi == fp);
-            }
-            y += 130;
-        }
-        string anti = blind != null ? null : Anti(j);
+                Ui.Txt(g, titulo, Ui.F9b, Ui.Texto, new RectangleF(lx, fy, 96, 28), StringAlignment.Near, StringAlignment.Center);
+                float bw = (anchoB - 6 * (ops.Length - 1)) / ops.Length;
+                for (int i = 0; i < ops.Length; i++)
+                {
+                    int k = i;
+                    Boton(g, new RectangleF(cx0 + i * (bw + 6), fy, bw, 28), pre + i, ops[i], () => { poner(k); Despertar(); }, k == sel);
+                }
+                fy += 36;
+            };
+            fila("Modo", Pantalla.Modos, pm, k =>
+            {
+                Pantalla.Poner(jj, k, Pantalla.Intensidad, Pasadas());
+                ToastAdd(k == 0 ? "Por encima de la pantalla: apagado." : "Por encima de la pantalla en «" + Pantalla.Modos[k] + "»: se pone al tener " + jj.Nombre + " delante.", Ui.Ac);
+            }, "encm");
+            string[] ints = Pantalla.Intensidades.Select(v => v + " %").ToArray();
+            fila("Intensidad", ints, Array.IndexOf(Pantalla.Intensidades, Pantalla.Intensidad), k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidades[k], Pasadas()), "enci");
+            fila("Pasadas", new[] { "1", "2", "3" }, Pasadas() - 1, k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidad, k + 1), "encp");
+            if (pm > 0 && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, pr2.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
+            y += 234;
+        }        string anti = blind != null ? null : Anti(j);
         if (anti != null)
         {
             RectangleF wr = new RectangleF(L, y, Wc, 46);

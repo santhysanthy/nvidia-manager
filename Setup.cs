@@ -1,4 +1,4 @@
-// NVIDIA MANAGER - instalador. Lleva el programa dentro (recurso "app.exe"), lo copia a
+﻿// NVIDIA MANAGER - instalador. Lleva el programa dentro (recurso "app.exe"), lo copia a
 // %LOCALAPPDATA%\Programs\NVIDIA MANAGER, crea el acceso directo del escritorio y del menú Inicio
 // y lo registra en "Aplicaciones instaladas" de Windows para poder desinstalarlo. No pide administrador.
 using System;
@@ -39,6 +39,7 @@ sealed class Setup : Form
     readonly Stopwatch reloj = Stopwatch.StartNew();
     bool escritorio = true, abrir = true;
     int estado; // 0 = listo para instalar, 1 = instalando, 2 = hecho, 3 = error
+    volatile bool preparando;
     float progreso, progresoVisto, intro, hovI, hovE, hovA, hovX, hecho;
     string error = "";
     string hov = "";
@@ -142,6 +143,15 @@ sealed class Setup : Form
                 Acceso(AccesoInicio);
                 Registrar();
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+                // (1.0.16) Lo necesario para funcionar: ReShade (de reshade.me) y el modelo de DLSS 5, ya bajados.
+                Fijar(0.85f); preparando = true;
+                try
+                {
+                    using (Process pp = Process.Start(new ProcessStartInfo(Exe, "--preparar") { WorkingDirectory = Carpeta, UseShellExecute = false, CreateNoWindow = true }))
+                        if (pp != null && !pp.WaitForExit(10 * 60 * 1000)) { try { pp.Kill(); } catch { } }
+                }
+                catch { }
+                preparando = false;
                 Fijar(1f);
                 Thread.Sleep(250);
                 BeginInvoke((Action)(() => { estado = 2; Tono(); }));
@@ -302,7 +312,7 @@ sealed class Setup : Form
                 }
                 g.ResetClip();
             }
-            Txt(g, estado == 1 ? "Instalando… " + (int)(progresoVisto * 100) + " %" : "✓  Todo listo", FB, estado == 2 ? Verde : Texto, new RectangleF(40, 240, 440, 26));
+            Txt(g, estado == 1 ? (preparando ? "Bajando ReShade y el modelo de DLSS 5 (unos 190 MB)…" : "Instalando… " + (int)(progresoVisto * 100) + " %") : "✓  Todo listo", FB, estado == 2 ? Verde : Texto, new RectangleF(40, 240, 440, 26));
         }
 
         // Botón principal.

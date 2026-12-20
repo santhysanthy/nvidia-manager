@@ -1,4 +1,4 @@
-// NVIDIA MANAGER - sonidos generados al momento (no hace falta ningún archivo de audio).
+﻿// NVIDIA MANAGER - sonidos generados al momento (no hace falta ningún archivo de audio).
 // Para que suenen naturales y no "de ordenador":
 //  - las notas son instrumentos de láminas (kalimba / marimba): parciales inarmónicos que se apagan
 //    cada uno a su ritmo, con el golpe suave de la maza al principio;
@@ -13,7 +13,7 @@ using System.Threading;
 static class Sonido
 {
     const int SR = 44100;
-    static byte[] exito, quitar, error, clic, fuera, jugar;
+    static byte[] exito, quitar, error, clic, fuera, jugar, abrir;
 
     // ---------- piezas ----------
     sealed class Pista
@@ -189,10 +189,21 @@ static class Sonido
     // Clic: un toquecito de madera muy corto.
     public static byte[] HacerClic()
     {
-        Random r = new Random(3); Pista p = new Pista(0.25);
-        Lamina(p, 0, 1975.5, 1, 0, 40, Marimba, MarimbaG, r);
-        Sala(p, 0.12);
-        return Wav(p, 0.1, 0.5);
+        Random r = new Random(3); Pista p = new Pista(0.22);
+        Lamina(p, 0, 1318.5, 1, 0, 34, Marimba, MarimbaG, r);
+        Lamina(p, 0.004, 2637.0, 0.18, 0.1, 60, Kalimba, KalimbaG, r);
+        Sala(p, 0.1);
+        return Wav(p, 0.075, 0.42);
+    }
+    // (1.0.16) Abrir un juego: un soplo corto que entra y una nota que se abre.
+    public static byte[] HacerAbrir()
+    {
+        Random r = new Random(9); Pista p = new Pista(0.7);
+        Soplo(p, 0, 0.22, 900, 2600, 0.55, 0.5, -0.1, r);
+        Lamina(p, 0.07, 1174.66, 0.5, 0.15, 7, Kalimba, KalimbaG, r);
+        Lamina(p, 0.11, 1567.98, 0.35, 0.3, 8, Kalimba, KalimbaG, r);
+        Sala(p, 0.25);
+        return Wav(p, 0.12, 0.5);
     }
     // Jugar: un soplo que sube y un acorde abierto que se queda flotando.
     public static byte[] HacerJugar()
@@ -206,12 +217,55 @@ static class Sonido
         return Wav(p, 0.22, 0.55);
     }
 
+    // (1.0.16) Cada sonido en su propia salida de audio (waveOut): suenan a la vez sin cortarse unos a otros
+    // (con SoundPlayer, uno nuevo cortaba el anterior) y empiezan antes.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct WAVEFORMATEX { public short wFormatTag, nChannels; public int nSamplesPerSec, nAvgBytesPerSec; public short nBlockAlign, wBitsPerSample, cbSize; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct WAVEHDR { public IntPtr lpData; public int dwBufferLength, dwBytesRecorded; public IntPtr dwUser; public int dwFlags, dwLoops; public IntPtr lpNext, reserved; }
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr h, int dev, ref WAVEFORMATEX f, IntPtr cb, IntPtr inst, int flags);
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern int waveOutPrepareHeader(IntPtr h, IntPtr hdr, int size);
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr h, IntPtr hdr, int size);
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern int waveOutUnprepareHeader(IntPtr h, IntPtr hdr, int size);
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern int waveOutClose(IntPtr h);
+    static int sonando;
+    static void Reproducir(byte[] wav)
+    {
+        if (Interlocked.Increment(ref sonando) > 6) { Interlocked.Decrement(ref sonando); return; } // como mucho 6 a la vez
+        IntPtr h = IntPtr.Zero, datos = IntPtr.Zero, hdr = IntPtr.Zero;
+        try
+        {
+            int n = wav.Length - 44;
+            WAVEFORMATEX f = new WAVEFORMATEX { wFormatTag = 1, nChannels = 2, nSamplesPerSec = SR, nAvgBytesPerSec = SR * 4, nBlockAlign = 4, wBitsPerSample = 16 };
+            if (waveOutOpen(out h, -1, ref f, IntPtr.Zero, IntPtr.Zero, 0) != 0) { using (SoundPlayer p = new SoundPlayer(new MemoryStream(wav))) p.PlaySync(); return; }
+            datos = System.Runtime.InteropServices.Marshal.AllocHGlobal(n);
+            System.Runtime.InteropServices.Marshal.Copy(wav, 44, datos, n);
+            int sz = System.Runtime.InteropServices.Marshal.SizeOf(typeof(WAVEHDR));
+            hdr = System.Runtime.InteropServices.Marshal.AllocHGlobal(sz);
+            System.Runtime.InteropServices.Marshal.StructureToPtr(new WAVEHDR { lpData = datos, dwBufferLength = n }, hdr, false);
+            waveOutPrepareHeader(h, hdr, sz);
+            waveOutWrite(h, hdr, sz);
+            int espera = (int)(n * 1000L / (SR * 4)) + 60;
+            Thread.Sleep(espera);
+            for (int i = 0; i < 40 && (((WAVEHDR)System.Runtime.InteropServices.Marshal.PtrToStructure(hdr, typeof(WAVEHDR))).dwFlags & 1) == 0; i++) Thread.Sleep(10); // WHDR_DONE
+            waveOutUnprepareHeader(h, hdr, sz);
+        }
+        catch { }
+        finally
+        {
+            try { if (h != IntPtr.Zero) waveOutClose(h); } catch { }
+            if (hdr != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeHGlobal(hdr);
+            if (datos != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeHGlobal(datos);
+            Interlocked.Decrement(ref sonando);
+        }
+    }
+
     static void Tocar(Func<byte[]> crear, ref byte[] cache)
     {
         if (!Datos.AB("Sonidos", true)) return;
         byte[] d = cache;
         if (d == null) { d = crear(); cache = d; }
-        ThreadPool.QueueUserWorkItem(_ => { try { using (SoundPlayer p = new SoundPlayer(new MemoryStream(d))) p.PlaySync(); } catch { } });
+        ThreadPool.QueueUserWorkItem(_ => Reproducir(d));
     }
 
     // Se preparan al abrir (en segundo plano) para que el primero no tarde nada en sonar.
@@ -219,7 +273,7 @@ static class Sonido
     {
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            try { if (exito == null) exito = HacerExito(); if (clic == null) clic = HacerClic(); if (fuera == null) fuera = HacerDesaparecer(); if (quitar == null) quitar = HacerQuitado(); if (error == null) error = HacerError(); if (jugar == null) jugar = HacerJugar(); }
+            try { if (exito == null) exito = HacerExito(); if (clic == null) clic = HacerClic(); if (fuera == null) fuera = HacerDesaparecer(); if (quitar == null) quitar = HacerQuitado(); if (error == null) error = HacerError(); if (jugar == null) jugar = HacerJugar(); if (abrir == null) abrir = HacerAbrir(); }
             catch { }
         });
     }
@@ -230,4 +284,5 @@ static class Sonido
     public static void Desaparecer() { Tocar(HacerDesaparecer, ref fuera); }
     public static void Clic() { Tocar(HacerClic, ref clic); }
     public static void Jugar() { Tocar(HacerJugar, ref jugar); }
+    public static void Abrir() { Tocar(HacerAbrir, ref abrir); }
 }
