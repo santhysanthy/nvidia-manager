@@ -87,6 +87,8 @@ class Principal : Form
         tm.Start();
         Shown += (s, e) => IniciarVsync();
         Shown += (s, e) => { try { Pantalla.Juegos(Datos.D.Juegos); } catch { } }; // (1.0.13) filtros de pantalla guardados
+        // (1.0.15) Al abrir: lo que se puede bajar solo (ReShade de reshade.me) se deja listo en segundo plano.
+        Shown += (s, e) => ThreadPool.QueueUserWorkItem(_ => { try { Thread.Sleep(4000); if (Locales.InstaladorReShade() == null) Locales.BajarReShade(); if (Locales.Buscar("nvngx_dlssnr.dll", null) == null) Instalador.BajarDlssNr(null); } catch (Exception ex) { try { App.Log("ReShade: " + ex.Message); } catch { } } });
 
         Shown += (s, e) => Arrancar(actualizado);
         KeyDown += (s, e) =>

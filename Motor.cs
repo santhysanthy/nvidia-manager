@@ -386,7 +386,47 @@ static class Locales
             }
             catch { }
         }
+        if (mejor == null)
+        {
+            // (1.0.15) Los que ya bajó NVIDIA MANAGER
+            try
+            {
+                foreach (string f in Directory.GetFiles(App.Descargas, "ReShade_Setup_*_Addon.exe"))
+                {
+                    Match m = Regex.Match(Path.GetFileName(f), @"ReShade_Setup_([\d\.]+)_Addon", RegexOptions.IgnoreCase);
+                    string v = m.Success ? m.Groups[1].Value : "0";
+                    if (mejor == null || App.CompararVersion(v, verMejor) > 0) { mejor = f; verMejor = v; }
+                }
+            }
+            catch { }
+        }
         return mejor;
+    }
+
+    // (1.0.15) Si no lo tienes, se baja solo el instalador oficial de reshade.me (el de complementos), firmado por ReShade.
+    // NVIDIA MANAGER no lo reparte: lo descarga cada uno de su web, igual que si lo bajaras tú.
+    static readonly object rsCerrojo = new object();
+    public static string BajarReShade()
+    {
+        lock (rsCerrojo)
+        {
+            string ya = InstaladorReShade();
+            if (ya != null) return ya;
+            string web = Red.Texto("https://reshade.me/");
+            Match m = Regex.Match(web ?? "", @"/downloads/(ReShade_Setup_([\d\.]+)_Addon\.exe)");
+            if (!m.Success) throw new Exception("No encuentro la descarga de ReShade en reshade.me.");
+            string dest = Path.Combine(App.Descargas, m.Groups[1].Value);
+            Red.Bajar("https://reshade.me" + m.Value, dest, null, null);
+            string firma = null;
+            try { firma = new System.Security.Cryptography.X509Certificates.X509Certificate(System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(dest)).Subject; } catch { }
+            if (firma == null || firma.IndexOf("reshade.me", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                try { File.Delete(dest); } catch { }
+                throw new Exception("El instalador de ReShade descargado no viene firmado por ReShade; no se usa.");
+            }
+            App.Log("ReShade descargado de reshade.me: " + m.Groups[1].Value);
+            return dest;
+        }
     }
 
     public static bool SdkDxc()
@@ -406,6 +446,7 @@ static class ReShade
     public static byte[] Dll64()
     {
         string setup = Locales.InstaladorReShade();
+        if (setup == null) try { setup = Locales.BajarReShade(); } catch (Exception ex) { App.Log("ReShade: " + ex.Message); }
         if (setup == null) throw new Exception("Falta ReShade. Descarga «ReShade with full add-on support» de reshade.me y déjalo en Descargas (o elígelo en Ajustes).");
         byte[] b = File.ReadAllBytes(setup);
         int e = -1;
@@ -740,7 +781,46 @@ static class Instalador
         return j.Mods.Values.Any(x => x.Puestos.Contains(ruta, StringComparer.OrdinalIgnoreCase));
     }
 
+    // (1.0.15) El modelo de DLSS 5 (nvngx_dlssnr.dll): si no está en tu PC, se baja una vez de GitHub (RankFTW/rhi-repo,
+    // dlssnr-310.9.16-nvidia), comprobado con su SHA-256 fijo y la firma de NVIDIA. No se sube a ningún sitio.
+    const string NrUrl = "https://github.com/RankFTW/rhi-repo/releases/download/dlssnr-310.9.16-nvidia/nvngx_dlssnr_310.9.16-nvidia.zip";
+    const string NrZipSha = "5277355f0578d36f2a25413d8c7ff4c6f9966cea5bad714305f23b20173e09f6";
+    const string NrDllSha = "2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E28789F";
+    static readonly object nrCerrojo = new object();
+    public static string BajarDlssNr(Action<string, float> prog)
+    {
+        lock (nrCerrojo)
+        {
+            string dir = Path.Combine(App.Descargas, "dlssnr-310.9.16"); Directory.CreateDirectory(dir);
+            string dll = Path.Combine(dir, "nvngx_dlssnr.dll");
+            if (File.Exists(dll) && Red.Sha256(dll).Equals(NrDllSha, StringComparison.OrdinalIgnoreCase)) return dll;
+            string zip = Path.Combine(App.Descargas, "nvngx_dlssnr_310.9.16-nvidia.zip");
+            if (!File.Exists(zip) || !Red.Sha256(zip).Equals(NrZipSha, StringComparison.OrdinalIgnoreCase))
+                Red.Bajar(NrUrl, zip, NrZipSha, p => { if (prog != null) prog("Descargando el modelo de DLSS 5 (185 MB)", p); });
+            using (ZipArchive z = ZipFile.OpenRead(zip))
+            {
+                ZipArchiveEntry e = z.Entries.FirstOrDefault(x => x.Name.Equals("nvngx_dlssnr.dll", StringComparison.OrdinalIgnoreCase));
+                if (e == null) throw new Exception("El paquete del modelo de DLSS 5 no trae nvngx_dlssnr.dll.");
+                e.ExtractToFile(dll + ".part", true);
+            }
+            if (!Red.Sha256(dll + ".part").Equals(NrDllSha, StringComparison.OrdinalIgnoreCase)) { File.Delete(dll + ".part"); throw new Exception("nvngx_dlssnr.dll descargado no es el esperado; no se usa."); }
+            if (File.Exists(dll)) File.Delete(dll);
+            File.Move(dll + ".part", dll);
+            try { File.Delete(zip); } catch { }
+            App.Log("Modelo de DLSS 5 descargado (310.9.16)");
+            return dll;
+        }
+    }
+
     public static string Obtener(Archivo a, Action<string, float> prog, Tec t = null)
+    {
+        string r = ObtenerLocal(a, prog, t);
+        if (r == null && a != null && string.Equals(a.Nombre, "nvngx_dlssnr.dll", StringComparison.OrdinalIgnoreCase))
+            r = BajarDlssNr(prog);
+        return r;
+    }
+
+    static string ObtenerLocal(Archivo a, Action<string, float> prog, Tec t = null)
     {
         switch ((a.Origen ?? "").ToLowerInvariant())
         {
