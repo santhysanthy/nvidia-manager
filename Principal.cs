@@ -86,6 +86,7 @@ class Principal : Form
         tm.Tick += (s, e) => { if (!VsyncManda) Tick(); };
         tm.Start();
         Shown += (s, e) => IniciarVsync();
+        Shown += (s, e) => { try { Pantalla.Juegos(Datos.D.Juegos); } catch { } }; // (1.0.13) filtros de pantalla guardados
 
         Shown += (s, e) => Arrancar(actualizado);
         KeyDown += (s, e) =>
@@ -313,6 +314,7 @@ class Principal : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (!cerrar) { e.Cancel = true; cerrando = true; Despertar(); return; }
+        Pantalla.Quitar(); // la pantalla vuelve a sus colores
         base.OnFormClosing(e);
     }
 
@@ -1586,6 +1588,24 @@ class Principal : Form
             Ui.Txt(g, "Modo seguro para " + blind + ": no se mete ningún archivo en el juego (su antitrampas banea por eso). Aquí usa Multi Frame Generation: DLSS más nuevo, generación de fotogramas y Smooth Motion por el driver NVIDIA, sin riesgo de baneo.", Ui.F9, Ui.Verde, new RectangleF(wr.X + 12, wr.Y + 4, wr.Width - 22, wr.Height - 8), StringAlignment.Near, StringAlignment.Center, true);
             y += 74;
         }
+        // (1.0.13) Filtro por encima de la pantalla: cambia los colores de lo que ves, sin tocar el juego (vale con antitrampas).
+        {
+            int fp = Pantalla.De(j);
+            RectangleF pr2 = new RectangleF(L, y, Wc, 118);
+            Ui.Fill(g, pr2, 12, Ui.Al(Color.White, 0.035f));
+            Ui.Borde(g, pr2, 12, Ui.Al(fp > 0 ? Ui.Ac : Color.White, fp > 0 ? 0.5f : 0.1f));
+            Ui.Txt(g, "Filtro por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(pr2.X + 14, pr2.Y + 8, pr2.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+            Ui.Txt(g, "Cambia los colores de lo que ves mientras " + j.Nombre + " está delante. No toca ni lee el juego: sin riesgo de baneo. Con el juego en ventana sin bordes. " + Pantalla.Descs[fp], Ui.F9, Ui.Gris, new RectangleF(pr2.X + 14, pr2.Y + 30, pr2.Width - 28, 40), StringAlignment.Near, StringAlignment.Near, true);
+            float bw = (pr2.Width - 28 - 6 * (Pantalla.Filtros.Length - 1)) / Pantalla.Filtros.Length;
+            for (int i = 0; i < Pantalla.Filtros.Length; i++)
+            {
+                int fi = i; Juego jj = j;
+                Boton(g, new RectangleF(pr2.X + 14 + i * (bw + 6), pr2.Bottom - 40, bw, 28), "pant" + i, Pantalla.Filtros[i],
+                    () => { Pantalla.Poner(jj, fi); ToastAdd(fi == 0 ? "Filtro de pantalla apagado para " + jj.Nombre + "." : "Filtro «" + Pantalla.Filtros[fi] + "» puesto: se ve al tener " + jj.Nombre + " delante.", Ui.Ac); Despertar(); },
+                    fi == fp);
+            }
+            y += 130;
+        }
         string anti = blind != null ? null : Anti(j);
         if (anti != null)
         {
@@ -1597,7 +1617,11 @@ class Principal : Form
         }
 
         string modo5 = Modo5(j);
-        foreach (Tec t in Catalogo.Todas)
+        // (1.0.13) El OptiScaler de DLSS 5 Swapper, el primero de los DLSS 5.
+        List<Tec> orden = new List<Tec>(Catalogo.Todas);
+        Tec sw = orden.Find(q => q.Id == "dlss5swapper");
+        if (sw != null) { orden.Remove(sw); int p5 = orden.FindIndex(q => EsDlss5(q) || q.Id.StartsWith("dlss5")); orden.Insert(p5 < 0 ? 0 : p5, sw); }
+        foreach (Tec t in orden)
         {
             if (EsDlss5(t) && t.Id != TecDeModo(modo5) && Catalogo.Buscar(TecDeModo(modo5)) != null) continue;
             y = CajaTec(g, j, t, L, y, Wc) + 14;
