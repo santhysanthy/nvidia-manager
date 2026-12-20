@@ -2226,10 +2226,10 @@ class Principal : Form
     void EncenderDlss5(bool callado)
     {
         if (Unishade.Preparando) return;
-        Unishade.Encendido = true; Unishade.Guardar();
+        Unishade.Encendido = true; Unishade.Preparando = !Unishade.Listo(); Unishade.Guardar();
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            try { Unishade.Encender(); UI(() => { if (!callado) { ToastAdd("DLSS 5 por encima encendido: se pone solo al abrir el juego.", Ui.Ac, 7); Sonido.Abrir(); } Despertar(); }); }
+            try { Unishade.Encender(!callado); UI(() => { if (!callado) { ToastAdd("DLSS 5 por encima instalado y encendido: el filtro se pone solo encima del juego al abrirlo.", Ui.Ac, 7); Sonido.Abrir(); } Despertar(); }); }
             catch (Exception ex) { Unishade.Encendido = false; Unishade.Guardar(); UI(() => { ToastAdd("No se pudo encender DLSS 5 por encima: " + ex.Message, Ui.Rojo); Sonido.Error(); Despertar(); }); }
         });
     }
@@ -2237,21 +2237,21 @@ class Principal : Form
     float PanelDlss5(Graphics g, float L, float y, float Wc, string para)
     {
         bool on = Unishade.Encendido, prep = Unishade.Preparando;
-        float h = 74 + 9 * 38 + 22;
+        float h = 90 + 9 * 38 + 22;
         RectangleF a = new RectangleF(L, y, Wc, h);
         float glow = A("us.on", on ? 1 : 0, 8);
         Ui.Fill(g, a, 12, Ui.Al(Ui.Ac, 0.04f + 0.05f * glow)); Ui.Borde(g, a, 12, Ui.Al(Ui.Ac, 0.2f + 0.35f * glow));
         Ui.Txt(g, "DLSS 5 por encima de la pantalla", Ui.F12b, Color.White, new RectangleF(a.X + 14, a.Y + 8, a.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
         Ui.Txt(g, "Copia la imagen de " + para + " y la dibuja encima con el modelo de DLSS 5 de verdad (tarjetas RTX), sin tocar ni leer el juego. Va dentro de NVIDIA MANAGER (motor de UniShade, código abierto): no hace falta DLSS 5 MANAGER. Juego en ventana o sin bordes.",
-            Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 40), StringAlignment.Near, StringAlignment.Near, true);
-        float fy = a.Y + 76, lx = a.X + 14, cx0 = a.X + 130, anchoB = a.Right - 14 - cx0;
+            Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 56), StringAlignment.Near, StringAlignment.Near, true);
+        float fy = a.Y + 92, lx = a.X + 14, cx0 = a.X + 130, anchoB = a.Right - 14 - cx0;
         Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
         {
             Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 116, 30), StringAlignment.Near, StringAlignment.Center);
             Segmentado(g, new RectangleF(cx0, fy, anchoB, 30), pre, ops, sel, poner);
             fy += 38;
         };
-        fila("DLSS 5", new[] { "Apagado", prep ? "Bajando…" : "Encendido" }, on ? 1 : 0, k =>
+        fila("DLSS 5", new[] { "Apagado", prep ? "Instalando…" : "Encendido" }, on ? 1 : 0, k =>
         {
             if (k == 1) EncenderDlss5(false);
             else { Unishade.Encendido = false; Unishade.Guardar(); ThreadPool.QueueUserWorkItem(_ => { try { Unishade.Apagar(); } catch { } }); ToastAdd("DLSS 5 por encima apagado.", Ui.Ac); }

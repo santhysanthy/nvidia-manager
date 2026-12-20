@@ -46,9 +46,10 @@ static class Unishade
                 i++;
                 string carp = Path.Combine(Dir, a[0]); Directory.CreateDirectory(carp);
                 string f = Path.Combine(carp, a[1]);
+                Estado = "Instalando DLSS 5 por encima (" + i + "/" + Archivos.Length + ")…";
                 if (File.Exists(f) && Red.Sha256(f).Equals(a[3], StringComparison.OrdinalIgnoreCase)) continue;
                 int n = i;
-                Red.Bajar(a[2], f, a[3], p => { Estado = "Bajando " + a[1] + " (" + n + "/" + Archivos.Length + ") · " + (int)(p * 100) + " %"; });
+                Red.Bajar(a[2], f, a[3], p => { Estado = "Instalando DLSS 5 por encima (" + n + "/" + Archivos.Length + ") · " + (int)(p * 100) + " %"; });
             }
             string marca = Path.Combine(Dir, "efectos-instalados");
             if (!File.Exists(marca))
@@ -69,12 +70,13 @@ static class Unishade
         return false;
     }
 
-    public static void Encender()
+    public static void Encender() { Encender(false); }
+    public static void Encender(bool abrir)
     {
         if (!Listo()) Preparar();
         Guardar();
         if (Activo()) return;
-        Process.Start(new ProcessStartInfo(Exe, "--minimized") { WorkingDirectory = Dir, UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(Exe, "--minimized") { WorkingDirectory = Dir, UseShellExecute = false }); // siempre escondido: solo se ve el filtro encima del juego
         Estado = "Activo · DLSS 5 se pone solo al abrir el juego (Inicio abre su menú)";
     }
 
