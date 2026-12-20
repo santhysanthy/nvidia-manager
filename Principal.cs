@@ -785,6 +785,7 @@ class Principal : Form
         float sc = A("scroll0", st0, 14);
 
         g.SetClip(area);
+        int zonasRejilla = zonas.Count;
         int nuevos = 0;
         for (int i = 0; i < lista.Count; i++)
         {
@@ -797,6 +798,12 @@ class Principal : Form
             Tarjeta(g, j, cx, cy, Math.Max(0, Math.Min(1, ap)));
         }
         g.ResetClip();
+        // Las tarjetas que pasan por debajo del buscador no se pueden pulsar: su zona se recorta a la rejilla.
+        for (int i = zonas.Count - 1; i >= zonasRejilla; i--)
+        {
+            RectangleF r = RectangleF.Intersect(zonas[i].R, area);
+            if (r.Width < 1 || r.Height < 1) zonas.RemoveAt(i); else zonas[i].R = r;
+        }
         // Degradado de salida arriba.
         using (LinearGradientBrush lg = new LinearGradientBrush(new RectangleF(0, top - 1, W, 18), Color.FromArgb(120, Ui.Fondo), Color.FromArgb(0, Ui.Fondo), 90f)) g.FillRectangle(lg, 0, top, W, 16);
         Scrollbar(g, new RectangleF(W - 10, top + 6, 4, area.Height - 12), sc, altoContenido[0], area.Height);
