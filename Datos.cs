@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 static class App
 {
-    public const string Version = "1.0.13";
+    public const string Version = "1.0.14";
     public const string Repo = "santhysanthy/nvidia-manager";
     public const string Nombre = "NVIDIA MANAGER";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NvidiaManager");
@@ -308,8 +308,10 @@ static class DeSerie
         {
             Nombre = "nvngx_latewarp.dll", Origen = "local", Buscar = "nvngx_latewarp.dll", Sha = "4CD075C1602458F731480DB39C8C84965FB15C36E77C5ECC3304A6C199A893D2", ShaSoloAviso = true,
             SteamRel = @"THE FINALS\Engine\Plugins\Runtime\Nvidia\StreamlineCore\Binaries\ThirdParty\Win64\nvngx_latewarp.dll",
-            SteamApp = "2073850",
-            Ayuda = "Viene con THE FINALS (gratis en Steam): NVIDIA MANAGER lo instala con Steam y lo coge solo."
+            // (1.0.14) Ya no hace falta THE FINALS: se baja el mismo archivo (mismo SHA-256, firmado por NVIDIA) de
+            // skuza-oss/vodka-runtimes. Si ya lo tienes en el PC (THE FINALS u otro), se usa ese.
+            Url = "https://github.com/skuza-oss/vodka-runtimes/releases/download/latewarp-310.7/nvngx_latewarp.dll",
+            Ayuda = "Se descarga solo (de vodka-runtimes, comprobado con su SHA-256). No hace falta instalar THE FINALS."
         });
         r.Archivos.Add(new Archivo { Nombre = "dxcompiler.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxcompiler.dll", SaltarSiSdk = true });
         r.Archivos.Add(new Archivo { Nombre = "dxil.dll", Origen = "zip", Repo = "microsoft/DirectXShaderCompiler", Tag = "v1.10.2611", Asset = "dxc_2026_11_26.zip", Entrada = "bin/x64/dxil.dll", SaltarSiSdk = true });

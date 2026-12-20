@@ -792,6 +792,14 @@ static class Instalador
             default:
             {
                 string p = Locales.Buscar(a.Buscar ?? a.Nombre, a.SteamRel);
+                // (1.0.13) Si no esta en el PC y tiene enlace de GitHub con su SHA-256, se baja de ahi (sin instalar ningun juego).
+                if (p == null && !string.IsNullOrEmpty(a.Url) && !string.IsNullOrEmpty(a.Sha) && a.Url.StartsWith("https://github.com/"))
+                {
+                    string f = Path.Combine(App.Descargas, a.Sha.Substring(0, 16) + "-" + a.Nombre);
+                    if (!File.Exists(f) || !Red.Sha256(f).Equals(a.Sha, StringComparison.OrdinalIgnoreCase))
+                        Red.Bajar(a.Url, f, a.Sha, pp => prog("Descargando " + a.Nombre, pp));
+                    return f;
+                }
                 if (p == null) return null;
                 if (!string.IsNullOrEmpty(a.Sha) && !Red.Sha256(p).Equals(a.Sha, StringComparison.OrdinalIgnoreCase))
                 {
