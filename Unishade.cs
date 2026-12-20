@@ -107,7 +107,7 @@ static class Unishade
     public static readonly int[] Intensidades = { 25, 50, 75, 100 };
     public static readonly int[] Resoluciones = { 100, 75, 50 };
     public static readonly int[] Fps = { 0, 144, 120, 60 };
-    public static int Estilo, Intensidad = 3, Pasadas = 1, Resolucion, FpsSel, Tono = 1, Estructura = 1;
+    public static int Estilo, Intensidad = 100, Pasadas = 1, Resolucion = 100, FpsSel, Tono = 1, Estructura = 1;
     public static bool Encendido, Mascara = true;
     static string Txt { get { return Path.Combine(App.Cache, "unishade.txt"); } }
 
@@ -118,6 +118,8 @@ static class Unishade
             string[] p = File.ReadAllText(Txt).Split(';');
             Estilo = int.Parse(p[0]); Intensidad = int.Parse(p[1]); Pasadas = int.Parse(p[2]); Resolucion = int.Parse(p[3]);
             FpsSel = int.Parse(p[4]); Encendido = p[5] == "1"; Tono = int.Parse(p[6]); Estructura = int.Parse(p[7]); Mascara = p[8] == "1";
+            if (Intensidad <= 3) Intensidad = Intensidades[Intensidad];   // (1.0.25) antes era la posición en la lista
+            if (Resolucion <= 2) Resolucion = Resoluciones[Resolucion];
         }
         catch { }
     }
@@ -136,18 +138,24 @@ static class Unishade
             Directory.CreateDirectory(Path.Combine(Dir, "presets"));
             File.WriteAllText(Path.Combine(Dir, @"presets\NVIDIA MANAGER.ini"),
                 "Addons=unishade.dlss5\r\nTechniques=\r\nTechniqueSorting=\r\n\r\n[unishade.dlss5]\r\n" +
-                "Style=" + Estilo + "\r\nIntensity=" + F(Intensidades[Intensidad] / 100f) + "\r\n" +
+                "Style=" + Estilo + "\r\nIntensity=" + F(Math.Max(0, Math.Min(100, Intensidad)) / 100f) + "\r\n" +
                 "LocalToneStrength=" + F(Fuerzas[Tono]) + "\r\nLocalStructureStrength=" + F(Fuerzas[Estructura]) + "\r\nSkinStructureStrength=" + F(Fuerzas[Estructura]) + "\r\n" +
                 "AutoMask=" + (Mascara ? 1 : 0) + "\r\nPassCount=" + Pasadas + "\r\n");
             Ini ini = new Ini(Path.Combine(Dir, "Unishade.ini"));
             ini.Set("ADDONS", "unishade.dlss5", "1");
             ini.Set("GENERAL", "PresetPath", @"presets\NVIDIA MANAGER.ini");
             ini.Set("PERFORMANCE", "FrameRateLimit", Fps[FpsSel].ToString());
-            ini.Set("PERFORMANCE", "EffectResolution", Resoluciones[Resolucion].ToString());
+            ini.Set("PERFORMANCE", "EffectResolution", Math.Max(25, Math.Min(100, Resolucion)).ToString());
             ini.Set("HOST", "CheckForUpdates", "0");
             ini.Set("HOST", "DiscordPresence", "0");
             ini.Guardar();
-            var juegos = new System.Collections.Generic.List<string[]> { new[] { "RobloxPlayerBeta.exe", "Roblox" }, new[] { "Minecraft.Windows.exe", "Minecraft" }, new[] { "javaw.exe", "Minecraft Java" } };
+            // (1.0.25) El programa de verdad de los juegos online (no su launcher): Fortnite se abre desde Epic, pero la ventana
+            // del juego es FortniteClient-Win64-Shipping.exe.
+            var juegos = new System.Collections.Generic.List<string[]> { new[] { "RobloxPlayerBeta.exe", "Roblox" }, new[] { "Minecraft.Windows.exe", "Minecraft" }, new[] { "javaw.exe", "Minecraft Java" },
+                new[] { "FortniteClient-Win64-Shipping.exe", "Fortnite" }, new[] { "RocketLeague.exe", "Rocket League" }, new[] { "VALORANT-Win64-Shipping.exe", "VALORANT" },
+                new[] { "r5apex.exe", "Apex Legends" }, new[] { "r5apex_dx12.exe", "Apex Legends (DX12)" }, new[] { "cs2.exe", "Counter-Strike 2" }, new[] { "Overwatch.exe", "Overwatch 2" },
+                new[] { "cod.exe", "Call of Duty" }, new[] { "TslGame.exe", "PUBG" }, new[] { "RainbowSix.exe", "Rainbow Six Siege" }, new[] { "Marvel-Win64-Shipping.exe", "Marvel Rivals" },
+                new[] { "FiveM.exe", "FiveM" }, new[] { "GTA5.exe", "Modo historia" }, new[] { "League of Legends.exe", "League of Legends" }, new[] { "dota2.exe", "Dota 2" } };
             foreach (Juego j in Datos.D.Juegos)
             {
                 string exe = Path.GetFileName(j.Exe ?? "");

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -18,7 +18,7 @@ static class Liveflow
     public static readonly int[] Tonos = { 0, 25, 50 };
     public static readonly int[] Estructuras = { 50, 75, 100 };
     public static readonly string[] Mfgs = { "Apagado", "x2", "x3", "x4" };
-    public static int Estilo = 1, Intensidad = 3, Pasadas = 3, Escala = 2, Tono = 1, Estructura = 1, Mfg, Modelo;
+    public static int Estilo = 1, Intensidad = 199, Pasadas = 3, Escala = 100, Tono = 1, Estructura = 1, Mfg, Modelo;
     public static bool Encendido;
     public static volatile string Estado = "";
     static Process proc;
@@ -32,6 +32,8 @@ static class Liveflow
         {
             int[] v = File.ReadAllText(Txt).Split(';').Select(int.Parse).ToArray();
             Estilo = v[0]; Intensidad = v[1]; Pasadas = v[2]; Escala = v[3]; Tono = v[4]; Estructura = v[5]; Mfg = v[6]; Encendido = v[7] == 1; Modelo = v[8];
+            if (Intensidad <= 3) Intensidad = Intens[Intensidad];   // (1.0.25) antes era la posición en la lista
+            if (Escala <= 2) Escala = Escalas[Escala];
         }
         catch { }
     }
@@ -70,8 +72,10 @@ static class Liveflow
         k("vrr", 0); k("lock", 0); k("sync", 1); k("low_latency", 1); k("hdr", 0); k("gpu_class", 1); k("counter", 0); k("counter_size", 100); k("spout", 0);
         k("upscaler", d5 ? 7 : 0);
         k("dlss5_dll", Modelo5(m) ?? "");
-        k("dlss5_model", Modelo); k("dlss5_style", EstiloVal[Estilo]); k("dlss5_scale", Escalas[Escala]); k("dlss5_passes", Pasadas);
-        k("dlss5_intensity", Intens[Intensidad]); k("dlss5_tone", Tonos[Tono]); k("dlss5_structure", Estructuras[Estructura]); k("dlss5_skin", -100);
+        // (1.0.25) dlss5_model es el preset de la red, no nuevo/viejo: «Viejo» solo cambia la DLL (dlss 5\old). El modelo
+        // viejo no tiene el estilo 2 del nuevo: ahí Cine es el 1.
+        k("dlss5_model", 0); k("dlss5_style", Modelo == 1 ? (Estilo == 1 ? 1 : 0) : EstiloVal[Estilo]); k("dlss5_scale", Math.Max(25, Math.Min(100, Escala))); k("dlss5_passes", Pasadas);
+        k("dlss5_intensity", Math.Max(0, Math.Min(200, Intensidad))); k("dlss5_tone", Tonos[Tono]); k("dlss5_structure", Estructuras[Estructura]); k("dlss5_skin", -100);
         k("dlss5_denoise", 0); k("dlss5_edge", 0); k("dlss5_keep_colors", 100); k("dlss5_low_light", 0);
         k("dlss5_bright", 0); k("dlss5_contrast", 0); k("dlss5_sat", 0); k("dlss5_warm", 0);
         k("keep", 1); k("smsr_strength", 100); k("sharpness", 50); k("over_sharpness", 0); k("bloom", 0); k("bloom_wide", 0);

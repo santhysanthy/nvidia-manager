@@ -97,6 +97,8 @@ class Principal : Form
         Shown += (s, e) => Arrancar(actualizado);
         KeyDown += (s, e) =>
         {
+            // (1.0.25) Esc y F11 los usa NVIDIA MANAGER: sin esto, la caja de búsqueda con el foco hacía el «ding» de error de Windows.
+            if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F11 || e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; }
             if (e.KeyCode == Keys.F11) { PantallaCompleta(); return; }
             if (e.KeyCode == Keys.Escape && completa && dialogo == "" && !popMas && abierto == null) { PantallaCompleta(); return; }
             if (e.KeyCode == Keys.Escape) { if (dialogo != "") dialogo = ""; else if (popMas) popMas = false; else if (abierto != null) abierto = null; Despertar(); }
@@ -280,6 +282,39 @@ class Principal : Form
         }
     }
     static int Pasadas() { return Pantalla.Pasadas; }
+    // (1.0.25) Barra que se arrastra, con el porcentaje al lado: al hacer clic en él se escribe el que quieras.
+    // Mientras se arrastra solo cambia el dibujo; al soltar se aplica (así no se reinicia el motor a cada píxel).
+    readonly Dictionary<string, int> barraViva = new Dictionary<string, int>();
+    void FilaBarra(Graphics g, float lx, float cx0, float ancho, float fy, string titulo, string id, int val, int min, int max, Action<int> poner)
+    {
+        Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, cx0 - lx - 4, 30), StringAlignment.Near, StringAlignment.Center);
+        int vivo; bool arrastrando = barraViva.TryGetValue(id, out vivo);
+        int v = arrastrando ? vivo : Math.Max(min, Math.Min(max, val));
+        RectangleF tr = new RectangleF(cx0 + 10, fy + 13, ancho - 110, 5);
+        float fv = A("bar." + id, (v - min) / (float)Math.Max(1, max - min), 18);
+        float h = Math.Max(H("bar." + id), apretada != null && apretada.Id == "bar." + id ? 1 : 0);
+        Ui.Fill(g, new RectangleF(cx0, fy, ancho, 30), 15, Ui.Al(Color.Black, 0.35f));
+        Ui.Fill(g, tr, 2.5f, Ui.Al(Color.White, 0.1f));
+        Ui.Grad(g, new RectangleF(tr.X, tr.Y, Math.Max(5, tr.Width * fv), tr.Height), 2.5f, Ui.Mix(Ui.Ac, Color.Black, 0.2f), Ui.Mix(Ui.Ac, Color.White, 0.2f));
+        float kx = tr.X + tr.Width * fv, kr = 7 + 2 * h;
+        if (h > 0.01f) Ui.Glow(g, kx, tr.Y + 2.5f, 18, 18, Ui.Ac, (int)(100 * h));
+        Ui.Fill(g, new RectangleF(kx - kr, tr.Y + 2.5f - kr, kr * 2, kr * 2), kr, Color.White);
+        RectangleF vr = new RectangleF(cx0 + ancho - 84, fy + 3, 78, 24);
+        float vh = H("bar." + id + ".v");
+        Ui.Fill(g, vr, 12, Ui.Al(Ui.Mix(Color.Black, Ui.Ac, 0.25f * vh), 0.5f));
+        Ui.Borde(g, vr, 12, Ui.Al(Ui.Ac, 0.25f + 0.5f * vh), 1f);
+        Ui.Txt(g, v + " %", Ui.F9b, Color.White, vr, StringAlignment.Center);
+        Z(vr, "bar." + id + ".v", () =>
+        {
+            string s = Escritorio.Pedir(this, titulo, "Escribe un valor entre " + min + " y " + max + ":");
+            int n; if (s != null && int.TryParse(s.Trim().TrimEnd('%').Trim(), out n)) { poner(Math.Max(min, Math.Min(max, n))); Despertar(); }
+        }, Cursors.IBeam);
+        Zona z = Z(new RectangleF(tr.X - 10, fy, tr.Width + 20, 30), "bar." + id, null);
+        z.Arrastrar = mx => { barraViva[id] = (int)Math.Round(min + Math.Max(0, Math.Min(1, (mx - tr.X) / tr.Width)) * (max - min)); };
+        z.Soltar = () => { int fin; if (barraViva.TryGetValue(id, out fin)) { barraViva.Remove(id); if (fin != val) poner(fin); } Despertar(); };
+        z.Cur = Cursors.SizeWE;
+    }
+
     // (1.0.18) Selector de una pieza (como «Modo de instalación»): la pastilla de color se desliza a la opción elegida.
     void Segmentado(Graphics g, RectangleF seg, string id, string[] ops, int sel, Action<int> poner)
     {
@@ -424,9 +459,40 @@ class Principal : Form
     // ---------------- pintar ----------------
     protected override void OnPaintBackground(PaintEventArgs e) { }
 
+    // (1.0.25) Nombre de la tarjeta gráfica (la de la pantalla principal) y FPS de NVIDIA MANAGER.
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DISPLAY_DEVICE { public int cb; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString; public int StateFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string dev, uint i, ref DISPLAY_DEVICE dd, uint flags);
+    static string grafica;
+    static string Grafica()
+    {
+        if (grafica != null) return grafica;
+        string mejor = null;
+        try
+        {
+            for (uint i = 0; i < 16; i++)
+            {
+                DISPLAY_DEVICE dd = new DISPLAY_DEVICE(); dd.cb = Marshal.SizeOf(dd);
+                if (!EnumDisplayDevices(null, i, ref dd, 0)) break;
+                if (string.IsNullOrEmpty(dd.DeviceString)) continue;
+                if ((dd.StateFlags & 4) != 0 || mejor == null) mejor = dd.DeviceString;   // 4 = la de la pantalla principal
+                if ((dd.StateFlags & 4) != 0) break;
+            }
+        }
+        catch { }
+        mejor = (mejor ?? "Gráfica").Replace("NVIDIA ", "").Replace("GeForce ", "").Replace("(R)", "").Replace("(TM)", "").Trim();
+        return grafica = mejor;
+    }
+    int fpsCuenta, fpsVistos; double fpsDesde; float finPestañas;
+
     protected override void OnPaint(PaintEventArgs e)
     {
         pintados++;
+        {
+            fpsCuenta++;
+            double ahora = reloj.Elapsed.TotalSeconds;
+            if (ahora - fpsDesde >= 1) { if (ahora - fpsDesde < 2) fpsVistos = (int)Math.Round(fpsCuenta / (ahora - fpsDesde)); fpsCuenta = 0; fpsDesde = ahora; }
+        }
         Graphics g = e.Graphics;
         zonas.Clear();
         int W = ClientSize.Width, Hh = ClientSize.Height;
@@ -616,7 +682,7 @@ class Principal : Form
         float x0 = Math.Max(200, (W - total) / 2);
         float x1 = x0 + 4;
         for (int i = 0; i < tabs.Length; i++) { xs[i] = x1; x1 += ws[i]; }
-        RectangleF cont = new RectangleF(x0, y0, x1 - x0 + 4, th);
+        RectangleF cont = new RectangleF(x0, y0, x1 - x0 + 4, th); finPestañas = cont.Right;
         Ui.Fill(g, cont, th / 2, Color.FromArgb(150, 8, 12, 11));
         Ui.Borde(g, cont, th / 2, Ui.Linea);
         float ix = A("tabx", xs[pagina], 13), iw = A("tabw", ws[pagina], 13);
@@ -670,14 +736,29 @@ class Principal : Form
             if (hovId == "w" + id && H("w" + id) > 0.6f) Pista(g, r, id == "min" ? "Minimizar" : id == "full" ? (completa ? "Salir de pantalla completa (F11)" : "Pantalla completa (F11)") : id == "max" ? (WindowState == FormWindowState.Maximized ? "Restaurar" : "Maximizar") : "Cerrar", H("w" + id));
         }
 
+        float derecha = W - 4 * 40 - 26;
         if (GitHub.EsAdmin)
         {
             string t = "ADMIN · " + (GitHub.Usuario ?? "");
             float w = Ui.Ancho(g, t, Ui.F7b) + 22;
-            RectangleF r = new RectangleF(W - 4 * 40 - 26 - w, 22, w, 20);
+            RectangleF r = new RectangleF(derecha - w, 22, w, 20);
             Ui.Fill(g, r, 10, Ui.Al(Ui.Amarillo, 0.14f));
             Ui.Borde(g, r, 10, Ui.Al(Ui.Amarillo, 0.5f));
             Ui.Txt(g, t, Ui.F7b, Ui.Amarillo, r, StringAlignment.Center);
+            derecha = r.X - 8;
+        }
+        // (1.0.25) Tu gráfica y los FPS a los que va NVIDIA MANAGER (en reposo no pinta nada: se queda el último valor).
+        {
+            string t = Grafica() + "  ·  " + (fpsVistos > 0 ? fpsVistos + " FPS" : "en reposo");
+            float w = Ui.Ancho(g, t, Ui.F7b) + 26;
+            RectangleF r = new RectangleF(derecha - w, 22, w, 20);
+            if (r.X > finPestañas + 10)
+            {
+                Ui.Fill(g, r, 10, Ui.Al(Ui.Ac, 0.12f));
+                Ui.Borde(g, r, 10, Ui.Al(Ui.Ac, 0.45f));
+                Ui.Fill(g, new RectangleF(r.X + 9, r.Y + 7, 6, 6), 3, Ui.Ac);
+                Ui.Txt(g, t, Ui.F7b, Color.White, new RectangleF(r.X + 10, r.Y, r.Width - 10, r.Height), StringAlignment.Center);
+            }
         }
     }
 
@@ -1420,8 +1501,23 @@ class Principal : Form
             {
                 detectando = false;
                 int n = l.Count(h => Añadir(h) != null);
+                // (1.0.25) Los que ya no están (desinstalados) se quitan de la lista. Solo si su disco está: un disco
+                // externo desconectado no borra sus juegos. Solo se toca la lista de NVIDIA MANAGER.
+                List<Juego> idos = Datos.D.Juegos.Where(j =>
+                {
+                    try
+                    {
+                        if (string.IsNullOrEmpty(j.Exe) || File.Exists(j.Exe)) return false;
+                        string raiz = Path.GetPathRoot(j.Exe);
+                        return !string.IsNullOrEmpty(raiz) && Directory.Exists(raiz);
+                    }
+                    catch { return false; }
+                }).ToList();
+                foreach (Juego j in idos) Datos.D.Juegos.Remove(j);
+                if (idos.Count > 0) Datos.Guardar();
                 if (n > 0) Sonido.Exito();
-                ToastAdd(n > 0 ? n + (n == 1 ? " juego nuevo detectado." : " juegos nuevos detectados.") : "No hay juegos nuevos (" + l.Count + " encontrados, ya estaban).", n > 0 ? Ui.Ac : Ui.Gris);
+                string quitados = idos.Count == 0 ? "" : " Quitados " + idos.Count + " que ya no están: " + string.Join(", ", idos.Take(4).Select(j => j.Nombre).ToArray()) + (idos.Count > 4 ? "…" : ".");
+                ToastAdd((n > 0 ? n + (n == 1 ? " juego nuevo detectado." : " juegos nuevos detectados.") : "No hay juegos nuevos (" + l.Count + " encontrados).") + quitados, n > 0 || idos.Count > 0 ? Ui.Ac : Ui.Gris, idos.Count > 0 ? 8 : 5);
                 Despertar();
             });
         });
@@ -1669,7 +1765,7 @@ class Principal : Form
                 ToastAdd(k == 0 ? "Por encima de la pantalla: apagado." : "Por encima de la pantalla en «" + Pantalla.Modos[k] + "»: se pone al tener " + jj.Nombre + " delante.", Ui.Ac);
             }, "encm");
             string[] ints = Pantalla.Intensidades.Select(v => v + " %").ToArray();
-            fila("Intensidad", ints, Array.IndexOf(Pantalla.Intensidades, Pantalla.Intensidad), k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidades[k], Pasadas()), "enci");
+            FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "enci" + jj.Id, Pantalla.Intensidad, 1, 100, k => Pantalla.Poner(jj, Math.Max(1, pm), k, Pasadas())); fy += 38;
             fila("Pasadas", new[] { "1", "2", "3" }, Pasadas() - 1, k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidad, k + 1), "encp");
             if (pm > 0 && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, pr2.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
             y += 262;
@@ -2260,12 +2356,12 @@ class Principal : Form
             else { Unishade.Encendido = false; Unishade.Guardar(); ThreadPool.QueueUserWorkItem(_ => { try { Unishade.Apagar(); } catch { } }); ToastAdd("DLSS 5 por encima apagado.", Ui.Ac); }
         }, "us.on");
         fila("Estilo", Unishade.Estilos, Unishade.Estilo, k => { Unishade.Estilo = k; Unishade.Aplicar(); }, "us.es");
-        fila("Intensidad", Unishade.Intensidades.Select(v => v + " %").ToArray(), Unishade.Intensidad, k => { Unishade.Intensidad = k; Unishade.Aplicar(); }, "us.in");
+        FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "us.in", Unishade.Intensidad, 0, 100, k => { Unishade.Intensidad = k; Unishade.Aplicar(); }); fy += 38;
         fila("Pasadas", new[] { "1", "2", "3", "4" }, Unishade.Pasadas - 1, k => { Unishade.Pasadas = k + 1; Unishade.Aplicar(); }, "us.pa");
         fila("Tono local", new[] { "Bajo", "Normal", "Alto" }, Unishade.Tono, k => { Unishade.Tono = k; Unishade.Aplicar(); }, "us.to");
         fila("Estructura", new[] { "Baja", "Normal", "Alta" }, Unishade.Estructura, k => { Unishade.Estructura = k; Unishade.Aplicar(); }, "us.st");
         fila("Personajes", new[] { "Igual que todo", "Detectar piel" }, Unishade.Mascara ? 1 : 0, k => { Unishade.Mascara = k == 1; Unishade.Aplicar(); }, "us.ma");
-        fila("Resolución", Unishade.Resoluciones.Select(v => v + " %").ToArray(), Unishade.Resolucion, k => { Unishade.Resolucion = k; Unishade.Aplicar(); }, "us.re");
+        FilaBarra(g, lx, cx0, anchoB, fy, "Resolución", "us.re", Unishade.Resolucion, 25, 100, k => { Unishade.Resolucion = k; Unishade.Aplicar(); }); fy += 38;
         fila("Límite FPS", new[] { "Como el juego", "144", "120", "60" }, Unishade.FpsSel, k => { Unishade.FpsSel = k; Unishade.Aplicar(); }, "us.fp");
         string est = prep ? Unishade.Estado : on ? (Unishade.Estado.Length > 0 ? Unishade.Estado : "Encendido") : "Más pasadas o resolución = más DLSS 5, pero pide más a la tarjeta.";
         Ui.Txt(g, est, Ui.F9, prep || on ? Ui.Verde : Ui.Gris, new RectangleF(lx, fy - 4, a.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
@@ -2296,9 +2392,9 @@ class Principal : Form
         fila("DLSS 5", new[] { "Apagado", "Encendido" }, on ? 1 : 0, k => { Liveflow.Encendido = k == 1; ToastAdd(k == 1 ? "DLSS 5 en toda la pantalla: arrancando…" : "DLSS 5 en toda la pantalla apagado.", Ui.Ac); if (k == 1) Sonido.Abrir(); }, "lf.on");
         fila("Modelo", new[] { "Nuevo", "Viejo" }, Liveflow.Modelo, k => Liveflow.Modelo = k, "lf.mo");
         fila("Estilo", Liveflow.Estilos, Liveflow.Estilo, k => Liveflow.Estilo = k, "lf.es");
-        fila("Intensidad", new[] { "Suave", "Normal", "Fuerte", "Máxima" }, Liveflow.Intensidad, k => Liveflow.Intensidad = k, "lf.in");
+        FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "lf.in", Liveflow.Intensidad, 0, 200, k => { Liveflow.Intensidad = k; Liveflow.Aplicar(mal); }); fy += 38;
         fila("Multipasada", new[] { "1", "2", "3", "4" }, Liveflow.Pasadas - 1, k => Liveflow.Pasadas = k + 1, "lf.pa");
-        fila("Resolución red", new[] { "Rápido 50 %", "Equilibrado 75 %", "Calidad 100 %" }, Liveflow.Escala, k => Liveflow.Escala = k, "lf.re");
+        FilaBarra(g, lx, cx0, anchoB, fy, "Resolución red", "lf.re", Liveflow.Escala, 25, 100, k => { Liveflow.Escala = k; Liveflow.Aplicar(mal); }); fy += 38;
         fila("Tono local", new[] { "Bajo", "Normal", "Alto" }, Liveflow.Tono, k => Liveflow.Tono = k, "lf.to");
         fila("Estructura", new[] { "Baja", "Normal", "Alta" }, Liveflow.Estructura, k => Liveflow.Estructura = k, "lf.st");
         fila("MFG", Liveflow.Mfgs, Liveflow.Mfg, k => Liveflow.Mfg = k, "lf.mf");
@@ -2334,7 +2430,7 @@ class Principal : Form
         };
         int dm = Pantalla.Directo ? Pantalla.DirModo : 0;
         fila("Modo", Pantalla.DirModos, dm, k => { Pantalla.PonerDirecto(k, Pantalla.DirIntensidad, Pantalla.DirPasadas); ToastAdd(k == 0 ? "Directo apagado." : "Directo: «" + Pantalla.DirModos[k] + "» a toda la pantalla.", Ui.Ac); }, "dirm");
-        fila("Intensidad", Pantalla.Intensidades.Select(v => v + " %").ToArray(), Array.IndexOf(Pantalla.Intensidades, Pantalla.DirIntensidad), k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.Intensidades[k], Pantalla.DirPasadas), "diri");
+        FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "diri", Pantalla.DirIntensidad, 1, 100, k => Pantalla.PonerDirecto(Math.Max(1, dm), k, Pantalla.DirPasadas)); fy += 38;
         fila("Pasadas", new[] { "1", "2", "3" }, Pantalla.DirPasadas - 1, k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.DirIntensidad, k + 1), "dirp");
         if (Pantalla.Directo && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, b.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
         altoContenido[2] = Math.Max(0, b.Bottom + sc + 24 - Hh);
