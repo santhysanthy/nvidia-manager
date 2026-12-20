@@ -5,3 +5,4 @@ salida/
 # Graphify: se sube el mapa (graph.json, informe, html); la cache local no
 graphify-out/cache/
 graphify-out/.graphify_*
+graphify-out/.rebuild.lock

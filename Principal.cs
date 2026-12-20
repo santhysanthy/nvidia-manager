@@ -83,8 +83,9 @@ class Principal : Form
         Controls.Add(buscar);
 
         tm.Interval = 15;
-        tm.Tick += (s, e) => Tick();
+        tm.Tick += (s, e) => { if (!VsyncManda) Tick(); };
         tm.Start();
+        Shown += (s, e) => IniciarVsync();
 
         Shown += (s, e) => Arrancar(actualizado);
         KeyDown += (s, e) =>
@@ -136,7 +137,39 @@ class Principal : Form
     }
     float H(string id) { return A("h." + id, hovId == id ? 1 : 0, 16); }
 
-    void Despertar() { Invalidate(); }
+    void Despertar() { animando = true; Invalidate(); }
+
+    // (1.0.11) A los Hz del monitor (60, 144, 165...): mientras algo se mueve, un hilo espera a cada refresco de la
+    // pantalla (DwmFlush) y entonces se mueve y se pinta un fotograma. Antes era un reloj fijo de 15 ms (~64 FPS como
+    // mucho y a tirones, porque WM_PAINT llegaba cuando podia). En reposo no se pinta nada y el hilo duerme.
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    volatile bool animando = true, vsPend; Thread vsHilo;
+    bool VsyncManda { get { return vsHilo != null && vsHilo.IsAlive && animando && Visible && WindowState != FormWindowState.Minimized; } }
+    void IniciarVsync()
+    {
+        try { if (DwmFlush() != 0) return; } catch { return; }
+        Action paso = () =>
+        {
+            try { if (!IsDisposed && VsyncManda) { Tick(); Update(); } }
+            catch { }
+            finally { vsPend = false; }
+        };
+        vsHilo = new Thread(() =>
+        {
+            int fallos = 0;
+            while (!IsDisposed)
+            {
+                if (!animando) { Thread.Sleep(15); continue; }       // en reposo: lo lleva el reloj de 15 ms
+                int r; try { r = DwmFlush(); } catch { r = -1; }
+                if (r != 0) { if (++fallos > 20) return; Thread.Sleep(15); continue; }   // sin compositor: vuelve el reloj
+                fallos = 0;
+                if (vsPend) continue;
+                vsPend = true;
+                try { BeginInvoke(paso); } catch { vsPend = false; return; }
+            }
+        }) { IsBackground = true, Name = "vsync", Priority = ThreadPriority.AboveNormal };
+        vsHilo.Start();
+    }
 
     void Tick()
     {
@@ -183,7 +216,8 @@ class Principal : Form
 
         // Solo se repinta si algo se mueve o hay una rueda de carga; en reposo no se gasta nada.
         bool continuo = trabajos.Count > 0 || detectando || actualizando != null || cargandoPortadas || lanzando != null;
-        if (WindowState == FormWindowState.Minimized || !Visible) return; // minimizado no se pinta nada (el juego va a tope)
+        animando = mov || continuo;
+        if (WindowState == FormWindowState.Minimized || !Visible) { animando = false; return; } // minimizado no se pinta nada (el juego va a tope)
         if (mov || continuo) Invalidate();
     }
 
@@ -954,15 +988,21 @@ class Principal : Form
     // Al darle a jugar: una onda del color de la app llena la ventana con la portada, se abre el juego
     // (en otro hilo, sin parar la ventana) y el launcher se minimiza. Si en Ajustes está activado,
     // vuelve a aparecer cuando cierras el juego.
-    Juego lanzando; PointF lanzaDesde; bool lanzado, abiertoOk, ocultoPorJuego; double lanzIni;
-    const double DuracionLanzar = 3.2;   // segundos de animación antes de que el launcher se quite de en medio
-    float LanzK() { return lanzando == null ? 0 : (float)Math.Min(1, (reloj.Elapsed.TotalSeconds - lanzIni) / DuracionLanzar); }
+    // (1.0.11) La animacion ya no dura un tiempo fijo: entra (1,2 s), espera respirando mientras el juego arranca y,
+    // en cuanto aparece la ventana del juego, la barra se llena y todo se funde (0,5 s) y el launcher se aparta.
+    Juego lanzando; PointF lanzaDesde; bool lanzado, abiertoOk, ventanaOk, ocultoPorJuego; double lanzIni, finIni = -1;
+    const double EntradaLanzar = 1.2, SalidaLanzar = 0.5;
+    // 0-1 de la entrada (la onda, la portada, el texto)
+    float LanzK() { return lanzando == null ? 0 : (float)Math.Min(1, (reloj.Elapsed.TotalSeconds - lanzIni) / EntradaLanzar); }
+    // 0-1 de la salida (0 mientras se espera al juego)
+    float LanzFin() { return lanzando == null || finIni < 0 ? 0 : (float)Math.Min(1, (reloj.Elapsed.TotalSeconds - finIni) / SalidaLanzar); }
 
+    float bkSal = -1;
     void Jugar(Juego j, float x, float y)
     {
         if (lanzando != null) return;
         if (!File.Exists(j.Exe)) { ToastAdd("No encuentro " + Path.GetFileName(j.Exe) + ". ¿Has movido o desinstalado el juego?", Ui.Rojo); Sonido.Error(); return; }
-        lanzando = j; lanzaDesde = new PointF(x, y); lanzado = false; abiertoOk = false;
+        lanzando = j; lanzaDesde = new PointF(x, y); lanzado = false; abiertoOk = false; ventanaOk = false; finIni = -1;
         lanzIni = reloj.Elapsed.TotalSeconds;
         Explosion("burst.play." + j.Id);
         Sonido.Jugar();
@@ -973,16 +1013,18 @@ class Principal : Form
     {
         if (lanzando == null || ocultoPorJuego) return;
         float k = LanzK();
-        if (!lanzado && k > 0.35f)
+        if (!lanzado && k > 0.15f)   // el juego se abre casi enseguida: la animacion tapa lo que tarda
         {
             lanzado = true;
             Juego j = lanzando;
             ThreadPool.QueueUserWorkItem(_ => AbrirJuego(j));
         }
-        // Cuando acaba la animación (y el juego ya se ha lanzado), el launcher se va:
-        // se esconde si tiene que volver al cerrar el juego, o se cierra del todo si no.
-        if (k >= 1 && abiertoOk)
+        // Ya se ve la ventana del juego (y la entrada termino): empieza la salida.
+        if (finIni < 0 && ventanaOk && abiertoOk && k >= 1) finIni = reloj.Elapsed.TotalSeconds;
+        // Al acabar la salida el launcher se va: se esconde si tiene que volver al cerrar el juego, o se cierra si no.
+        if (finIni >= 0 && LanzFin() >= 1)
         {
+            finIni = -1;
             if (completa) PantallaCompleta();
             if (Datos.AB("VolverAlCerrarJuego", true)) { ocultoPorJuego = true; Hide(); }
             else { cerrar = true; Close(); }
@@ -995,7 +1037,7 @@ class Principal : Form
     // Vuelve a aparecer (al cerrar el juego, o si el juego no llega a abrirse).
     void Volver(string aviso)
     {
-        lanzando = null; ocultoPorJuego = false;
+        lanzando = null; ocultoPorJuego = false; finIni = -1; ventanaOk = false;
         if (!Visible) Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         an.Remove("intro"); A("intro", 1, 5, 0);
@@ -1023,19 +1065,41 @@ class Principal : Form
             UI(() => { lanzando = null; ToastAdd("No se pudo abrir " + j.Nombre + ": " + e.Message, Ui.Rojo); Sonido.Error(); Despertar(); });
             return;
         }
-        // Espera a que el juego arranque (Steam y algunos juegos se reinician solos) y luego a que se cierre.
-        bool visto = false;
-        for (int i = 0; i < 180 && !visto; i++) { Thread.Sleep(500); visto = Corriendo(nombreProc); }
+        // Espera a que el juego arranque (Steam y algunos juegos se reinician solos) y a que se vea su ventana; si el
+        // proceso esta pero no saca ventana en 25 s (lanzadores raros), se da por abierto igual. Luego espera a que se cierre.
+        bool visto = false, ventana = false; DateTime vistoA = DateTime.MinValue, ini = DateTime.Now;
+        while (!ventana && (DateTime.Now - ini).TotalSeconds < 90)
+        {
+            Thread.Sleep(200);
+            int est = Ventana(nombreProc);
+            if (est > 0 && !visto) { visto = true; vistoA = DateTime.Now; }
+            if (est == 2 || (visto && (DateTime.Now - vistoA).TotalSeconds > 25)) ventana = true;
+        }
         if (!visto)
         {
             UI(() => Volver("No he visto abrirse " + j.Nombre + ". Si tarda, puede que Steam o su launcher lo estén preparando."));
             return;
         }
+        UI(() => { ventanaOk = true; Despertar(); });
         int libres = 0;
         while (libres < 3) { Thread.Sleep(1500); libres = Corriendo(nombreProc) ? 0 : libres + 1; }
         App.Log("Juego cerrado: " + j.Nombre);
         UI(() => Volver(null));
     }
+
+    // 0: no esta; 1: el proceso esta pero aun sin ventana; 2: ya tiene su ventana visible.
+    static int Ventana(string nombre)
+    {
+        Process[] ps = Process.GetProcessesByName(nombre);
+        int r = 0;
+        foreach (Process p in ps)
+        {
+            try { r = Math.Max(r, 1); IntPtr h = p.MainWindowHandle; if (h != IntPtr.Zero && IsWindowVisible(h)) r = 2; } catch { }
+            p.Dispose();
+        }
+        return r;
+    }
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
 
     static bool Corriendo(string nombre)
     {
@@ -1059,13 +1123,15 @@ class Principal : Form
             using (SolidBrush b = new SolidBrush(Color.FromArgb(235, Ui.Mix(Color.FromArgb(6, 10, 9), Ui.Ac, 0.12f)))) g.FillPath(b, p);
             using (Pen pen = new Pen(Ui.Al(Ui.Ac, 0.8f * (1 - e)), 3f)) g.DrawPath(pen, p);
         }
-        float t = Math.Max(0, Math.Min(1, (k - 0.18f) / 0.3f));
-        float fin = Math.Max(0, Math.Min(1, (k - 0.86f) / 0.14f));   // al final todo se funde a negro
+        float t = Math.Max(0, Math.Min(1, (k - 0.18f) / 0.45f));
+        float sal = LanzFin(), fin = 1 - (float)Math.Pow(1 - sal, 2);   // la salida: todo se funde a negro
         if (t <= 0) return;
+        double espera = reloj.Elapsed.TotalSeconds - lanzIni;
+        float resp = (float)(Math.Sin(espera * 2.4) * 0.5 + 0.5) * t * (1 - sal);   // respira mientras esperamos al juego
         float cx = W / 2f, cy = Hh / 2f - 20;
-        Ui.Glow(g, cx, cy, 260 * t, 260 * t, Ui.Ac, (int)(70 * t));
+        Ui.Glow(g, cx, cy, (260 + 40 * resp) * t, (260 + 40 * resp) * t, Ui.Ac, (int)((60 + 30 * resp) * t));
         Bitmap b2 = Portada(lanzando);
-        float sc = 0.85f + 0.15f * t + 0.06f * (float)Math.Max(0, (k - 0.5f) / 0.5f);   // se sigue acercando despacio
+        float sc = 0.85f + 0.15f * t + 0.025f * resp + 0.1f * fin;   // late despacio y al final se acerca
         RectangleF pr = new RectangleF(cx - 105 * sc, cy - 140 * sc - (1 - t) * 20, 210 * sc, 280 * sc);
         if (b2 != null)
             using (GraphicsPath gp = Ui.Round(pr, 16))
@@ -1078,11 +1144,15 @@ class Principal : Form
                 if (t < 0.99f) using (SolidBrush vb = new SolidBrush(Color.FromArgb((int)(255 * (1 - t)), 6, 10, 9))) g.FillPath(vb, gp);
                 Ui.Borde(g, pr, 16, Ui.Al(Ui.Ac, 0.7f * t), 2f);
             }
-        Ui.Txt(g, "Abriendo " + lanzando.Nombre + "…", Ui.F15, Ui.Al(Ui.Texto, t), new RectangleF(0, pr.Bottom + 22, W, 34), StringAlignment.Center);
+        Ui.Txt(g, (ventanaOk ? "¡A jugar! " : "Abriendo ") + lanzando.Nombre + (ventanaOk ? "" : "…"), Ui.F15, Ui.Al(Ui.Texto, t), new RectangleF(0, pr.Bottom + 22, W, 34), StringAlignment.Center);
+        if (!ventanaOk && espera > 4) Ui.Txt(g, "Esperando a que aparezca la ventana del juego", Ui.F9, Ui.Al(Ui.Gris, t * Math.Min(1, (float)(espera - 4))), new RectangleF(0, pr.Bottom + 50, W, 20), StringAlignment.Center);
         // Barra que se llena hasta que el launcher se aparta.
         RectangleF bar = new RectangleF(cx - 110, pr.Bottom + 74, 220, 4);
         Ui.Fill(g, bar, 2, Color.FromArgb((int)(40 * t), 255, 255, 255));
-        float bk = Math.Max(0, Math.Min(1, (k - 0.2f) / 0.78f));
+        // mientras se espera se acerca al 90 % sin llegar; al verse el juego se llena en la salida
+        float bEsp = 0.9f * (1 - (float)Math.Exp(-Math.Max(0, espera - 0.25) / 5.0));
+        if (finIni >= 0 && bkSal < 0) bkSal = bEsp; if (finIni < 0) bkSal = -1;
+        float bk = finIni >= 0 ? bkSal + (1 - bkSal) * Math.Min(1, sal * 1.6f) : bEsp;
         if (bk > 0.01f)
         {
             RectangleF bf = new RectangleF(bar.X, bar.Y, Math.Max(4, bar.Width * bk), bar.Height);
@@ -1395,7 +1465,15 @@ class Principal : Form
     {
         if (on)
         {
-            string ac = t.ReShade ? Anti(j) : null;
+            string bl = Instalador.Blindado(j);
+            if (bl != null && Instalador.TocaArchivos(t))
+            {
+                // Modo seguro: nunca se meten archivos en Fortnite, Roblox y compañía (su antitrampas banea por eso).
+                ToastAdd(bl + " va en modo seguro: " + t.Nombre + " mete archivos en el juego y su antitrampas te banearía. Aquí usa Multi Frame Generation (con Smooth Motion), que va por el driver NVIDIA y no toca el juego.", Ui.Amarillo, 9);
+                Sonido.Error();
+                return;
+            }
+            string ac = Instalador.TocaArchivos(t) ? Anti(j) : null;   // (1.0.11) también avisa con OptiScaler, no solo con ReShade
             Action ir = () =>
             {
                 string k = j.Id + "|" + t.Id;
@@ -1499,13 +1577,22 @@ class Principal : Form
         Z(xr, "dcerrar", () => abierto = null);
         y += 160;
 
-        string anti = Anti(j);
+        string blind = Instalador.Blindado(j);
+        if (blind != null)
+        {
+            RectangleF wr = new RectangleF(L, y, Wc, 62);
+            Ui.Fill(g, wr, 10, Ui.Al(Ui.Verde, 0.1f));
+            Ui.Borde(g, wr, 10, Ui.Al(Ui.Verde, 0.45f));
+            Ui.Txt(g, "🛡  Modo seguro para " + blind + ": aquí no se mete ningún archivo en el juego (su antitrampas banea por eso). Usa Multi Frame Generation: DLSS más nuevo y Smooth Motion por el driver NVIDIA, sin riesgo de baneo.", Ui.F9, Ui.Verde, new RectangleF(wr.X + 12, wr.Y, wr.Width - 20, wr.Height), StringAlignment.Near);
+            y += 74;
+        }
+        string anti = blind != null ? null : Anti(j);
         if (anti != null)
         {
             RectangleF wr = new RectangleF(L, y, Wc, 46);
             Ui.Fill(g, wr, 10, Ui.Al(Ui.Amarillo, 0.1f));
             Ui.Borde(g, wr, 10, Ui.Al(Ui.Amarillo, 0.4f));
-            Ui.Txt(g, "⚠  Antitrampas detectado (" + anti + "). No metas ReShade si juegas online: te pueden banear.", Ui.F9, Ui.Amarillo, new RectangleF(wr.X + 12, wr.Y, wr.Width - 20, wr.Height), StringAlignment.Near, StringAlignment.Center, true);
+            Ui.Txt(g, "⚠  Antitrampas detectado (" + anti + "). No metas ReShade ni OptiScaler si juegas online: te pueden banear.", Ui.F9, Ui.Amarillo, new RectangleF(wr.X + 12, wr.Y, wr.Width - 20, wr.Height), StringAlignment.Near, StringAlignment.Center, true);
             y += 58;
         }
 

@@ -1,4 +1,4 @@
-// NVIDIA MANAGER - motor: descargas comprobadas, ReShade, instalación con copia de seguridad, perfil del driver NVIDIA,
+﻿// NVIDIA MANAGER - motor: descargas comprobadas, ReShade, instalación con copia de seguridad, perfil del driver NVIDIA,
 // detección de juegos, portadas, GitHub (catálogo del administrador) y actualización automática.
 using System;
 using System.Collections.Generic;
@@ -151,6 +151,7 @@ static class Locales
         r.Add(Path.Combine(esc, "DLSS5"));
         r.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\DLSS 5 MANAGER"));
         r.Add(Path.Combine(user, "Downloads"));
+        r.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"dlss5-swapper\components"));   // (1.0.11) el OptiScaler de DLSS 5 Swapper
         r.Add(esc);
         r.Add(App.MisArchivos);
         r.Add(Paquetes);
@@ -682,6 +683,23 @@ static class Instalador
         }
         catch { return true; }
     }
+
+    // (1.0.11) Fortnite, Roblox y otros con antitrampas a nivel de núcleo: detectan cualquier archivo metido en el juego
+    // (dxgi.dll, ReShade, OptiScaler...) y banean. En ellos NVIDIA MANAGER va en modo seguro: solo lo que va por el
+    // perfil del driver NVIDIA (Multi Frame Generation, Smooth Motion, DLSS más nuevo), que no toca nada del juego.
+    static readonly string[] ExesBlindados = { "FortniteClient-Win64-Shipping", "FortniteLauncher", "FortniteClient-Win64-Shipping_EAC_EOS",
+        "RobloxPlayerBeta", "RobloxPlayerLauncher", "RobloxStudioBeta", "VALORANT", "VALORANT-Win64-Shipping", "cs2", "FC25", "FC26" };
+    public static string Blindado(Juego j)
+    {
+        if (j == null || string.IsNullOrEmpty(j.Exe)) return null;
+        string n = Path.GetFileNameWithoutExtension(j.Exe), todo = (j.Nombre + " " + j.Exe).ToLowerInvariant();
+        if (todo.Contains("fortnite")) return "Fortnite";
+        if (todo.Contains("roblox")) return "Roblox";
+        foreach (string e in ExesBlindados) if (string.Equals(n, e, StringComparison.OrdinalIgnoreCase)) return j.Nombre;
+        return null;
+    }
+    // Lo que mete archivos en la carpeta del juego (lo que un antitrampas ve). Lo del driver no.
+    public static bool TocaArchivos(Tec t) { return t != null && (t.ReShade || t.Archivos.Count > 0); }
 
     public static string Antitrampas(Juego j)
     {

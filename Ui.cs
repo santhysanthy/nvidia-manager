@@ -1,4 +1,4 @@
-// NVIDIA MANAGER - utilidades de dibujo y animación (mismo estilo que el launcher de Proyecto Vice: degradados, brillos
+﻿// NVIDIA MANAGER - utilidades de dibujo y animación (mismo estilo que el launcher de Proyecto Vice: degradados, brillos
 // con PathGradientBrush y animaciones que se acercan suavemente a su objetivo).
 using System;
 using System.Collections.Generic;
@@ -239,6 +239,29 @@ static class Ui
     {
         if (a >= 0.995f) { g.DrawImageUnscaled(b, (int)x, (int)y); return; }
         if (a <= 0.005f) return;
+        // (1.0.11) Antes con ColorMatrix (GDI+ lo hace pixel a pixel y muy lento: el cambio de pagina daba tirones).
+        // Ahora la imagen (premultiplicada) se multiplica por la opacidad a la vez en todos los nucleos y se pega tal cual.
+        if (b.PixelFormat == PixelFormat.Format32bppPArgb)
+        {
+            int w = b.Width, h = b.Height;
+            if (alfaBmp == null || alfaBmp.Width != w || alfaBmp.Height != h) { if (alfaBmp != null) alfaBmp.Dispose(); alfaBmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb); alfaPx = new int[w * h]; }
+            BitmapData s = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            try { Marshal.Copy(s.Scan0, alfaPx, 0, w * h); } finally { b.UnlockBits(s); }
+            int ka = (int)(a * 256); int[] px = alfaPx;
+            System.Threading.Tasks.Parallel.For(0, Math.Max(1, Math.Min(8, Environment.ProcessorCount)), band =>
+            {
+                int n = Math.Max(1, Math.Min(8, Environment.ProcessorCount)), per = (px.Length + n - 1) / n, fin = Math.Min(px.Length, (band + 1) * per);
+                for (int i = band * per; i < fin; i++)
+                {
+                    int c = px[i]; if (c == 0) continue;
+                    px[i] = (int)((((uint)c >> 24) * ka >> 8) << 24 | (((uint)c >> 16 & 255) * ka >> 8) << 16 | (((uint)c >> 8 & 255) * ka >> 8) << 8 | ((uint)c & 255) * ka >> 8);
+                }
+            });
+            BitmapData d = alfaBmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+            try { Marshal.Copy(alfaPx, 0, d.Scan0, w * h); } finally { alfaBmp.UnlockBits(d); }
+            g.DrawImageUnscaled(alfaBmp, (int)x, (int)y);
+            return;
+        }
         using (ImageAttributes ia = new ImageAttributes())
         {
             ColorMatrix cm = new ColorMatrix(); cm.Matrix33 = a;
@@ -246,6 +269,7 @@ static class Ui
             g.DrawImage(b, new Rectangle((int)x, (int)y, b.Width, b.Height), 0, 0, b.Width, b.Height, GraphicsUnit.Pixel, ia);
         }
     }
+    static Bitmap alfaBmp; static int[] alfaPx;
 
     // Icono de la app (dibujado: no hace falta ningún archivo). Placa oscura con una "N" inclinada en verde
     // y dos copias suyas detrás, cada vez más tenues: los fotogramas extra de la generación de fotogramas.
