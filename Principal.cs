@@ -88,7 +88,9 @@ class Principal : Form
         Shown += (s, e) => IniciarVsync();
         Shown += (s, e) => { try { Pantalla.Iniciar(); } catch { } };
         // (1.0.20) DLSS 5 por encima (UniShade dentro): si estaba encendido, se vuelve a encender solo.
-        Shown += (s, e) => { try { Unishade.Cargar(); if (Unishade.Encendido) EncenderDlss5(true); } catch { } }; // (1.0.16) por encima de la pantalla, si estaba puesto
+        Shown += (s, e) => { try { Unishade.Cargar(); if (Unishade.Encendido) EncenderDlss5(true); } catch { } };
+        // (1.0.23) DLSS 5 en toda la pantalla (motor de LIVE FLOW): si estaba puesto, se vuelve a poner.
+        Shown += (s, e) => { try { Liveflow.Cargar(); if ((Liveflow.Encendido || Liveflow.Mfg > 0) && Liveflow.Hay()) Liveflow.Aplicar(null); } catch { } }; // (1.0.16) por encima de la pantalla, si estaba puesto
         // (1.0.15) Al abrir: lo que se puede bajar solo (ReShade de reshade.me) se deja listo en segundo plano.
         Shown += (s, e) => ThreadPool.QueueUserWorkItem(_ => { try { Thread.Sleep(4000); if (Locales.InstaladorReShade() == null) Locales.BajarReShade(); if (Locales.Buscar("nvngx_dlssnr.dll", null) == null) Instalador.BajarDlssNr(null); } catch (Exception ex) { try { App.Log("ReShade: " + ex.Message); } catch { } } });
 
@@ -365,6 +367,7 @@ class Principal : Form
     {
         if (!cerrar) { e.Cancel = true; cerrando = true; Despertar(); return; }
         Pantalla.Parar();
+        try { Liveflow.Parar(); } catch { }
         base.OnFormClosing(e);
     }
 
@@ -2269,15 +2272,54 @@ class Principal : Form
         if (prep) Despertar();
         return y + h;
     }
+    // (1.0.23) DLSS 5 en toda la pantalla, como LIVE FLOW, sin abrir DLSS 5 MANAGER (usa su motor donde está).
+    float PanelPantalla(Graphics g, float L, float y, float Wc)
+    {
+        bool hay = Liveflow.Hay(), on = Liveflow.Encendido;
+        float h = hay ? 90 + 9 * 38 + 22 : 110;
+        RectangleF a = new RectangleF(L, y, Wc, h);
+        float glow = A("lf.on", on || Liveflow.Mfg > 0 ? 1 : 0, 8);
+        Ui.Fill(g, a, 12, Ui.Al(Ui.Ac, 0.04f + 0.05f * glow)); Ui.Borde(g, a, 12, Ui.Al(Ui.Ac, 0.2f + 0.35f * glow));
+        Ui.Txt(g, "DLSS 5 en toda la pantalla", Ui.F12b, Color.White, new RectangleF(a.X + 14, a.Y + 8, a.Width - 28, 22), StringAlignment.Near, StringAlignment.Center);
+        Ui.Txt(g, hay ? "Lo mismo que LIVE FLOW: captura toda la pantalla y le pasa el modelo de DLSS 5 de verdad (y MFG si quieres), tengas delante lo que tengas. Lo pone NVIDIA MANAGER con el motor de DLSS 5 MANAGER, sin abrirlo. Va mientras NVIDIA MANAGER esté abierto."
+                      : "Hace falta tener DLSS 5 MANAGER en el PC (no hace falta abrirlo): NVIDIA MANAGER usa su motor de LIVE FLOW. Déjalo en Descargas o en Programas.",
+            Ui.F9, Ui.Gris, new RectangleF(a.X + 14, a.Y + 32, a.Width - 28, 56), StringAlignment.Near, StringAlignment.Near, true);
+        if (!hay) return y + h;
+        float fy = a.Y + 92, lx = a.X + 14, cx0 = a.X + 130, anchoB = a.Right - 14 - cx0;
+        Action<Exception> mal = ex => UI(() => { ToastAdd("DLSS 5 en toda la pantalla: " + ex.Message, Ui.Rojo); Sonido.Error(); Despertar(); });
+        Action<string, string[], int, Action<int>, string> fila = (titulo, ops, sel, poner, pre) =>
+        {
+            Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, 116, 30), StringAlignment.Near, StringAlignment.Center);
+            Segmentado(g, new RectangleF(cx0, fy, anchoB, 30), pre, ops, sel, k => { poner(k); Liveflow.Aplicar(mal); });
+            fy += 38;
+        };
+        fila("DLSS 5", new[] { "Apagado", "Encendido" }, on ? 1 : 0, k => { Liveflow.Encendido = k == 1; ToastAdd(k == 1 ? "DLSS 5 en toda la pantalla: arrancando…" : "DLSS 5 en toda la pantalla apagado.", Ui.Ac); if (k == 1) Sonido.Abrir(); }, "lf.on");
+        fila("Modelo", new[] { "Nuevo", "Viejo" }, Liveflow.Modelo, k => Liveflow.Modelo = k, "lf.mo");
+        fila("Estilo", Liveflow.Estilos, Liveflow.Estilo, k => Liveflow.Estilo = k, "lf.es");
+        fila("Intensidad", new[] { "Suave", "Normal", "Fuerte", "Máxima" }, Liveflow.Intensidad, k => Liveflow.Intensidad = k, "lf.in");
+        fila("Multipasada", new[] { "1", "2", "3", "4" }, Liveflow.Pasadas - 1, k => Liveflow.Pasadas = k + 1, "lf.pa");
+        fila("Resolución red", new[] { "Rápido 50 %", "Equilibrado 75 %", "Calidad 100 %" }, Liveflow.Escala, k => Liveflow.Escala = k, "lf.re");
+        fila("Tono local", new[] { "Bajo", "Normal", "Alto" }, Liveflow.Tono, k => Liveflow.Tono = k, "lf.to");
+        fila("Estructura", new[] { "Baja", "Normal", "Alta" }, Liveflow.Estructura, k => Liveflow.Estructura = k, "lf.st");
+        fila("MFG", Liveflow.Mfgs, Liveflow.Mfg, k => Liveflow.Mfg = k, "lf.mf");
+        string est = Liveflow.Estado.Length > 0 ? Liveflow.Estado : on ? "Encendido" : "Multipasada y resolución altas = más DLSS 5, pero pide más a la tarjeta.";
+        Ui.Txt(g, est, Ui.F9, est.StartsWith("Error") || est.StartsWith("El motor") ? Ui.Amarillo : on ? Ui.Verde : Ui.Gris, new RectangleF(lx, fy - 4, a.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
+        if (on && !Liveflow.Estado.StartsWith("Activo")) Despertar();
+        return y + h;
+    }
+
     // (1.0.17) DIRECTO: por encima de toda la pantalla.
     void PaginaDirecto(Graphics g, int W, int Hh)
     {
-        float cw = Math.Min(900, W - 60), L = (W - cw) / 2, y = TopH + 26;
+        float cw = Math.Min(900, W - 60), L = (W - cw) / 2;
+        float st0; scrollT.TryGetValue(2, out st0);
+        float sc = A("scroll2", st0, 14);
+        float y = TopH + 26 - sc;
         g.SetClip(new RectangleF(0, TopH, W, Hh - TopH));
         Ui.Txt(g, "Directo", Ui.F20, Color.White, new RectangleF(L, y, 400, 40));
         Ui.Txt(g, "Por encima de toda la pantalla, tengas delante lo que tengas. No toca ningún juego: vale también en juegos online.", Ui.F9, Ui.Gris, new RectangleF(L, y + 42, cw, 20));
         y += 82;
-        y = PanelDlss5(g, L, y, cw, "lo que tengas abierto (cualquier juego de tu lista, Roblox o Minecraft)") + 14;
+        y = PanelPantalla(g, L, y, cw) + 14;
         // Nitidez por encima (nuestra, en el procesador): no es DLSS 5, pero va en cualquier PC.
         RectangleF b = new RectangleF(L, y, cw, 214);
         Ui.Fill(g, b, 12, Ui.Al(Color.White, 0.035f)); Ui.Borde(g, b, 12, Ui.Al(Pantalla.Directo ? Ui.Ac : Color.White, Pantalla.Directo ? 0.5f : 0.1f));
@@ -2295,7 +2337,9 @@ class Principal : Form
         fila("Intensidad", Pantalla.Intensidades.Select(v => v + " %").ToArray(), Array.IndexOf(Pantalla.Intensidades, Pantalla.DirIntensidad), k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.Intensidades[k], Pantalla.DirPasadas), "diri");
         fila("Pasadas", new[] { "1", "2", "3" }, Pantalla.DirPasadas - 1, k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.DirIntensidad, k + 1), "dirp");
         if (Pantalla.Directo && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, b.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
+        altoContenido[2] = Math.Max(0, b.Bottom + sc + 24 - Hh);
         g.ResetClip();
+        Scrollbar(g, new RectangleF(W - 10, TopH + 6, 4, Hh - TopH - 12), sc, altoContenido[2], Hh - TopH);
     }
 
     void PaginaAjustes(Graphics g, int W, int Hh)
