@@ -307,7 +307,7 @@ class Principal : Form
     // (1.0.25) Barra que se arrastra, con el porcentaje al lado: al hacer clic en él se escribe el que quieras.
     // Mientras se arrastra solo cambia el dibujo; al soltar se aplica (así no se reinicia el motor a cada píxel).
     readonly Dictionary<string, int> barraViva = new Dictionary<string, int>();
-    void FilaBarra(Graphics g, float lx, float cx0, float ancho, float fy, string titulo, string id, int val, int min, int max, Action<int> poner)
+    void FilaBarra(Graphics g, float lx, float cx0, float ancho, float fy, string titulo, string id, int val, int min, int max, Action<int> poner, string suf = " %")
     {
         Ui.Txt(g, titulo.ToUpperInvariant(), Ui.F7b, Ui.Al(Ui.Ac, 0.9f), new RectangleF(lx, fy, cx0 - lx - 4, 30), StringAlignment.Near, StringAlignment.Center);
         int vivo; bool arrastrando = barraViva.TryGetValue(id, out vivo);
@@ -325,11 +325,11 @@ class Principal : Form
         float vh = H("bar." + id + ".v");
         Ui.Fill(g, vr, 12, Ui.Al(Ui.Mix(Color.Black, Ui.Ac, 0.25f * vh), 0.5f));
         Ui.Borde(g, vr, 12, Ui.Al(Ui.Ac, 0.25f + 0.5f * vh), 1f);
-        Ui.Txt(g, v + " %", Ui.F9b, Color.White, vr, StringAlignment.Center);
+        Ui.Txt(g, suf == "x" ? "x" + v : v + suf, Ui.F9b, Color.White, vr, StringAlignment.Center);
         Z(vr, "bar." + id + ".v", () =>
         {
             string s = Escritorio.Pedir(this, titulo, "Escribe un valor entre " + min + " y " + max + ":");
-            int n; if (s != null && int.TryParse(s.Trim().TrimEnd('%').Trim(), out n)) { poner(Math.Max(min, Math.Min(max, n))); Despertar(); }
+            int n; if (s != null && int.TryParse(s.Trim().TrimEnd('%').TrimStart('x', 'X').Trim(), out n)) { poner(Math.Max(min, Math.Min(max, n))); Despertar(); }
         }, Cursors.IBeam);
         Zona z = Z(new RectangleF(tr.X - 10, fy, tr.Width + 20, 30), "bar." + id, null);
         z.Arrastrar = mx => { barraViva[id] = (int)Math.Round(min + Math.Max(0, Math.Min(1, (mx - tr.X) / tr.Width)) * (max - min)); };
@@ -1788,7 +1788,7 @@ class Principal : Form
             }, "encm");
             string[] ints = Pantalla.Intensidades.Select(v => v + " %").ToArray();
             FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "enci" + jj.Id, Pantalla.Intensidad, 1, 100, k => Pantalla.Poner(jj, Math.Max(1, pm), k, Pasadas())); fy += 38;
-            fila("Pasadas", new[] { "1", "2", "3" }, Pasadas() - 1, k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidad, k + 1), "encp");
+            FilaBarra(g, lx, cx0, anchoB, fy, "Pasadas", "encp" + jj.Id, Pasadas(), 1, 10, k => Pantalla.Poner(jj, Math.Max(1, pm), Pantalla.Intensidad, k), "x"); fy += 38;
             // (1.0.27) Más ajustes y la tecla del menú encima del juego.
             fila("Estilo", Encima.Estilos, Encima.Estilo, k => { Encima.Estilo = k; Encima.Guardar(); }, "ence");
             FilaBarra(g, lx, cx0, anchoB, fy, "Contraste", "encc", Encima.Contraste, 0, 50, k => { Encima.Contraste = k; Encima.Guardar(); }); fy += 38;
@@ -2424,7 +2424,7 @@ class Principal : Form
         fila("Modelo", new[] { "Nuevo", "Viejo" }, Liveflow.Modelo, k => Liveflow.Modelo = k, "lf.mo");
         fila("Estilo", Liveflow.Estilos, Liveflow.Estilo, k => Liveflow.Estilo = k, "lf.es");
         FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "lf.in", Liveflow.Intensidad, 0, 200, k => { Liveflow.Intensidad = k; Liveflow.Aplicar(mal); }); fy += 38;
-        fila("Multipasada", new[] { "1", "2", "3", "4" }, Liveflow.Pasadas - 1, k => Liveflow.Pasadas = k + 1, "lf.pa");
+        FilaBarra(g, lx, cx0, anchoB, fy, "Multipasada", "lf.pa", Liveflow.Pasadas, 1, 6, k => { Liveflow.Pasadas = k; Liveflow.Aplicar(mal); }, "x"); fy += 38;   // el motor llega a 6
         FilaBarra(g, lx, cx0, anchoB, fy, "Resolución red", "lf.re", Liveflow.Escala, 25, 100, k => { Liveflow.Escala = k; Liveflow.Aplicar(mal); }); fy += 38;
         fila("Tono local", new[] { "Bajo", "Normal", "Alto" }, Liveflow.Tono, k => Liveflow.Tono = k, "lf.to");
         fila("Estructura", new[] { "Baja", "Normal", "Alta" }, Liveflow.Estructura, k => Liveflow.Estructura = k, "lf.st");
@@ -2462,7 +2462,7 @@ class Principal : Form
         int dm = Pantalla.Directo ? Pantalla.DirModo : 0;
         fila("Modo", Pantalla.DirModos, dm, k => { Pantalla.PonerDirecto(k, Pantalla.DirIntensidad, Pantalla.DirPasadas); ToastAdd(k == 0 ? "Directo apagado." : "Directo: «" + Pantalla.DirModos[k] + "» a toda la pantalla.", Ui.Ac); }, "dirm");
         FilaBarra(g, lx, cx0, anchoB, fy, "Intensidad", "diri", Pantalla.DirIntensidad, 1, 100, k => Pantalla.PonerDirecto(Math.Max(1, dm), k, Pantalla.DirPasadas)); fy += 38;
-        fila("Pasadas", new[] { "1", "2", "3" }, Pantalla.DirPasadas - 1, k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.DirIntensidad, k + 1), "dirp");
+        FilaBarra(g, lx, cx0, anchoB, fy, "Pasadas", "dirp", Pantalla.DirPasadas, 1, 10, k => Pantalla.PonerDirecto(Math.Max(1, dm), Pantalla.DirIntensidad, k), "x"); fy += 38;
         if (Pantalla.Directo && Pantalla.Estado.Length > 0) Ui.Txt(g, Pantalla.Estado, Ui.F9, Ui.Verde, new RectangleF(lx, fy - 4, b.Width - 28, 20), StringAlignment.Near, StringAlignment.Center);
         altoContenido[2] = Math.Max(0, b.Bottom + sc + 24 - Hh);
         g.ResetClip();

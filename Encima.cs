@@ -202,7 +202,7 @@ sealed class MenuEncima : Form
         Seg(g, ref y, lx, cx, an, "Modo", Pantalla.Modos, m, k => Poner(k, Pantalla.Intensidad, Pantalla.Pasadas));
         Seg(g, ref y, lx, cx, an, "Estilo", Encima.Estilos, Encima.Estilo, k => { Encima.Estilo = k; Encima.Guardar(); });
         Barra(g, ref y, lx, cx, an, "Intensidad", Pantalla.Intensidad, 1, 100, "%", v => Poner(Math.Max(1, m), v, Pantalla.Pasadas));
-        Seg(g, ref y, lx, cx, an, "Pasadas", new[] { "1", "2", "3" }, Pantalla.Pasadas - 1, k => Poner(Math.Max(1, m), Pantalla.Intensidad, k + 1));
+        Barra(g, ref y, lx, cx, an, "Pasadas", Pantalla.Pasadas, 1, 10, "x", v => Poner(Math.Max(1, m), Pantalla.Intensidad, v));
         Barra(g, ref y, lx, cx, an, "Contraste", Encima.Contraste, 0, 50, "%", v => { Encima.Contraste = v; Encima.Guardar(); });
         Barra(g, ref y, lx, cx, an, "Saturación", Encima.Saturacion, 0, 200, "%", v => { Encima.Saturacion = v; Encima.Guardar(); });
         Barra(g, ref y, lx, cx, an, "Brillo", Encima.Brillo, -50, 50, "", v => { Encima.Brillo = v; Encima.Guardar(); });
@@ -244,7 +244,7 @@ sealed class MenuEncima : Form
         Ui.Fill(g, tr, 2.5f, Ui.Al(Color.White, 0.1f));
         Ui.Grad(g, new RectangleF(tr.X, tr.Y, Math.Max(5, tr.Width * f), tr.Height), 2.5f, Ui.Mix(Ui.Ac, Color.Black, 0.2f), Ui.Mix(Ui.Ac, Color.White, 0.2f));
         Ui.Fill(g, new RectangleF(tr.X + tr.Width * f - 8, tr.Y - 5.5f, 16, 16), 8, Color.White);
-        Ui.Txt(g, val + (suf.Length > 0 ? " " + suf : ""), Ui.F9b, Color.White, new RectangleF(s.Right - 80, y, 72, 32), StringAlignment.Center);
+        Ui.Txt(g, suf == "x" ? "x" + val : val + (suf.Length > 0 ? " " + suf : ""), Ui.F9b, Color.White, new RectangleF(s.Right - 80, y, 72, 32), StringAlignment.Center);
         RectangleF zona = new RectangleF(tr.X - 10, y, tr.Width + 20, 32);
         zonas.Add(new KeyValuePair<RectangleF, Action<float>>(zona, mx =>
         {

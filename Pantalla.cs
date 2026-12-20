@@ -35,7 +35,7 @@ static class Pantalla
     public static void PonerDirecto(int modo, int intensidad, int pasadas)
     {
         Cargar();
-        DirModo = Math.Max(0, Math.Min(2, modo)); Directo = DirModo > 0; DirIntensidad = intensidad; DirPasadas = Math.Max(1, Math.Min(3, pasadas));
+        DirModo = Math.Max(0, Math.Min(2, modo)); Directo = DirModo > 0; DirIntensidad = intensidad; DirPasadas = Math.Max(1, Math.Min(10, pasadas));
         try { Directory.CreateDirectory(Path.GetDirectoryName(ArchivoDir)); File.WriteAllText(ArchivoDir, DirModo + ";" + DirIntensidad + ";" + DirPasadas); } catch { }
         if (Directo || Modo != 0) Arrancar(); else Parar();
     } // el juego en el que está puesto (uno a la vez)
@@ -52,14 +52,14 @@ static class Pantalla
                 string[] q = File.ReadAllText(ArchivoDir).Split(';'); int w;
                 if (q.Length > 0 && int.TryParse(q[0], out w) && w >= 0 && w <= 2) { DirModo = w == 0 ? 1 : w; Directo = w > 0; }
                 if (q.Length > 1 && int.TryParse(q[1], out w) && w >= 0 && w <= 100) DirIntensidad = w;
-                if (q.Length > 2 && int.TryParse(q[2], out w) && w >= 1 && w <= 3) DirPasadas = w;
+                if (q.Length > 2 && int.TryParse(q[2], out w) && w >= 1 && w <= 10) DirPasadas = w;
             }
             if (!File.Exists(Archivo)) return;
             string[] p = File.ReadAllText(Archivo).Split(';');
             int v;
             if (p.Length > 0 && int.TryParse(p[0], out v) && v >= 0 && v < Modos.Length) Modo = v;
             if (p.Length > 1 && int.TryParse(p[1], out v) && v >= 0 && v <= 100) Intensidad = v;
-            if (p.Length > 2 && int.TryParse(p[2], out v) && v >= 1 && v <= 3) Pasadas = v;
+            if (p.Length > 2 && int.TryParse(p[2], out v) && v >= 1 && v <= 10) Pasadas = v;
             if (p.Length > 3) Proceso = p[3];
             if (p.Length > 4) JuegoId = p[4];
         }
@@ -70,7 +70,7 @@ static class Pantalla
     public static void Poner(Juego j, int modo, int intensidad, int pasadas)
     {
         Cargar();
-        Modo = modo; Intensidad = intensidad; Pasadas = Math.Max(1, Math.Min(3, pasadas));
+        Modo = modo; Intensidad = intensidad; Pasadas = Math.Max(1, Math.Min(10, pasadas));
         JuegoId = j.Id; Proceso = Path.GetFileNameWithoutExtension(j.Exe ?? "");
         try { Directory.CreateDirectory(Path.GetDirectoryName(Archivo)); File.WriteAllText(Archivo, Modo + ";" + Intensidad + ";" + Pasadas + ";" + Proceso + ";" + JuegoId); } catch { }
         if (Modo == 0 && !Directo) Parar(); else Arrancar();
@@ -195,7 +195,7 @@ static class Pantalla
                     Bitmap dc = new Bitmap(sb.Width, sb.Height, PixelFormat.Format32bppRgb);
                     using (Graphics g = Graphics.FromImage(dc)) g.CopyFromScreen(sb.Location, Point.Empty, sb.Size, CopyPixelOperation.SourceCopy);
                     float kd = DirIntensidad / 100f;
-                    for (int i = 0; i < DirPasadas + (DirModo == 2 ? 1 : 0); i++) Nitidez(dc, kd); // «fuerte»: una pasada más
+                    for (int i = 0; i < DirPasadas + (DirModo == 2 ? 1 : 0); i++) Nitidez(dc, kd, i); // «fuerte»: una pasada más
                     Encima.Aplicar(dc);
                     Rectangle dd = sb;
                     EnUi(() =>
@@ -245,7 +245,7 @@ static class Pantalla
                     }
                     cap.Dispose();
                 }
-                for (int i = 0; i < Pasadas; i++) Nitidez(fin, Intensidad / 100f);
+                for (int i = 0; i < Pasadas; i++) Nitidez(fin, Intensidad / 100f, i);
                 Encima.Aplicar(fin);   // (1.0.27) estilo, contraste, saturación y brillo
                 Rectangle donde = dst;
                 EnUi(() =>
@@ -269,9 +269,13 @@ static class Pantalla
 
     // Nitidez adaptativa (como AMD CAS): cada píxel se separa de la media de sus 4 vecinos, con un límite que sale del
     // contraste de su zona (en zonas ya contrastadas se refuerza menos: sin halos ni ruido).
-    static void Nitidez(Bitmap b, float k)
+    // (1.0.29) Sin granulado: lo que apenas cambia (ruido, degradados) no se toca, y cada pasada de más es más suave y
+    // pide más contraste para actuar. Así se puede llegar a x10 sin que la imagen se llene de grano.
+    static void Nitidez(Bitmap b, float k, int pasada)
     {
         if (k <= 0) return;
+        int umbral = 10 + 4 * pasada;
+        k = k / (1 + 0.35f * pasada);
         Rectangle r = new Rectangle(0, 0, b.Width, b.Height);
         BitmapData bd = b.LockBits(r, ImageLockMode.ReadWrite, PixelFormat.Format32bppRgb);
         int w = b.Width, h = b.Height, st = bd.Stride / 4;
@@ -293,6 +297,7 @@ static class Pantalla
                 {
                     int cc = (c >> sh) & 255, a1 = (n >> sh) & 255, a2 = (s >> sh) & 255, a3 = (e >> sh) & 255, a4 = (wv >> sh) & 255;
                     int mn = Math.Min(cc, Math.Min(Math.Min(a1, a2), Math.Min(a3, a4))), mx = Math.Max(cc, Math.Max(Math.Max(a1, a2), Math.Max(a3, a4)));
+                    if (mx - mn < umbral) { res |= cc << sh; continue; }   // casi plano: es ruido, no un borde
                     float lim = Math.Min(mn, 255 - mx) / (float)Math.Max(1, mx);            // CAS: menos donde ya hay contraste
                     float peso = -amt * (float)Math.Sqrt(Math.Max(0f, Math.Min(1f, lim)));
                     float v = (cc + peso * (a1 + a2 + a3 + a4)) / (1 + 4 * peso);
