@@ -1,0 +1,80 @@
+{
+  "Datos.cs": {
+    "mtime": 1797770513.42727,
+    "seen": 1797774028.9306586,
+    "ast_hash": "00faca5b2fff2f3bab0456603682ab97",
+    "semantic_hash": ""
+  },
+  "Editor.cs": {
+    "mtime": 1797769201.6112943,
+    "seen": 1797774028.9306586,
+    "ast_hash": "65b0aa09bd9b50b6116c5a3558daa52b",
+    "semantic_hash": ""
+  },
+  "Escritorio.cs": {
+    "mtime": 1797769201.6122022,
+    "seen": 1797774028.9306586,
+    "ast_hash": "cf8857baf3ec9607b8f37968577290f3",
+    "semantic_hash": ""
+  },
+  "FondoPropio.cs": {
+    "mtime": 1797769201.6132088,
+    "seen": 1797774028.9306586,
+    "ast_hash": "d47444f972181ddf0aa88267d2036a8c",
+    "semantic_hash": ""
+  },
+  "Info.cs": {
+    "mtime": 1797770513.4915493,
+    "seen": 1797774028.9306586,
+    "ast_hash": "5f880c8824ac163826c12a88a6603c56",
+    "semantic_hash": ""
+  },
+  "Motor.cs": {
+    "mtime": 1797769201.6142106,
+    "seen": 1797774028.9306586,
+    "ast_hash": "d6f56ee9f8bb8bc4f9342b76efb1a569",
+    "semantic_hash": ""
+  },
+  "Principal.cs": {
+    "mtime": 1797770528.2617593,
+    "seen": 1797774028.9306586,
+    "ast_hash": "43e0a19a6d81316577444b496069e712",
+    "semantic_hash": ""
+  },
+  "Setup.cs": {
+    "mtime": 1797769201.6152074,
+    "seen": 1797774028.9306586,
+    "ast_hash": "d25f5980225eae64ed91201a08df4522",
+    "semantic_hash": ""
+  },
+  "Sonido.cs": {
+    "mtime": 1797769201.6152074,
+    "seen": 1797774028.9306586,
+    "ast_hash": "23aba91a0cea6c69050c373c0aaac152",
+    "semantic_hash": ""
+  },
+  "Ui.cs": {
+    "mtime": 1797769201.6182463,
+    "seen": 1797774028.9306586,
+    "ast_hash": "67371f1f9d1a566a875bd53f5f8b7418",
+    "semantic_hash": ""
+  },
+  "catalogo.json": {
+    "mtime": 1797769201.6192546,
+    "seen": 1797774028.9306586,
+    "ast_hash": "9210bbdca74e3b04c0e8a6571fb39a83",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1797769201.6152074,
+    "seen": 1797774028.9306586,
+    "ast_hash": "0fea254b959d0c8e1dd1b415e0dc5507",
+    "semantic_hash": ""
+  },
+  "logo.png": {
+    "mtime": 1797769201.6212547,
+    "seen": 1797774028.9306586,
+    "ast_hash": "64917a7a7c1b0d95a70508b1b7e9053e",
+    "semantic_hash": ""
+  }
+}
